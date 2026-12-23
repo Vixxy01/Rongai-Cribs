@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient';
 
 const PASS_STORAGE_KEY = 'rongai_cribs_tenant_pass_v1';
 const ADMIN_UNLOCK_KEY = 'rongai_cribs_admin_unlocked_v1';
+const ROLE_STORAGE_KEY = 'rongai_cribs_user_role_v1';
 const DEFAULT_CENTER = { lat: -1.3964, lng: 36.7595 };
 
 const PAYSTACK_PUBLIC_KEY = import.meta.env.VITE_PAYSTACK_PUBLIC_KEY || '';
@@ -85,10 +86,10 @@ async function uploadMedia(file, folder) {
 }
 
 const inputStyle = {
-  padding: '11px 12px',
-  borderRadius: '10px',
-  border: '1px solid #334155',
-  background: '#0b1220',
+  padding: '12px 14px',
+  borderRadius: '12px',
+  border: '1px solid rgba(148, 163, 184, 0.25)',
+  background: 'rgba(11, 18, 32, 0.9)',
   color: '#f8fafc',
   fontSize: '14px',
   outline: 'none',
@@ -101,6 +102,14 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const [userRole, setUserRole] = useState(() => {
+    try {
+      return localStorage.getItem(ROLE_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
 
   const [hasTenantPass, setHasTenantPass] = useState(() => {
     try {
@@ -140,6 +149,20 @@ export default function App() {
 
   const [form, setForm] = useState(EMPTY_FORM);
 
+  const chooseRole = (role) => {
+    setUserRole(role);
+    try {
+      localStorage.setItem(ROLE_STORAGE_KEY, role);
+    } catch {
+      // Ignore
+    }
+    if (role === 'landlord') {
+      setShowForm(true);
+    } else {
+      setShowForm(false);
+    }
+  };
+
   const fetchListings = async () => {
     setLoading(true);
     setErrorMsg('');
@@ -160,6 +183,7 @@ export default function App() {
       if (sharedId) {
         const match = rows.find((item) => String(item.id) === String(sharedId));
         if (match) {
+          setUserRole('tenant');
           setDetailListingId(match.id);
           setMediaTab(match.photo_url ? 'photo' : match.video_url ? 'video' : 'map');
         }
@@ -209,11 +233,21 @@ export default function App() {
   });
 
   const detailListing = listings.find((item) => item.id === detailListingId) || null;
+  const canViewGateAndContacts = hasTenantPass || isAdminUnlocked || userRole === 'landlord';
 
   const openDetailModal = (item) => {
     setDetailListingId(item.id);
     setCopiedLink(false);
     setMediaTab(item.photo_url ? 'photo' : item.video_url ? 'video' : 'map');
+  };
+
+  const openTenantUnlockModal = () => {
+    setPayModal({
+      kind: 'tenant',
+      amount: 100,
+      label: 'Unlock Gate Location & Caretaker Contacts (30 Days)',
+    });
+    setPayStatus('');
   };
 
   const handleCopyShareLink = async (item) => {
@@ -459,11 +493,11 @@ export default function App() {
           },
         ],
       },
-            callback: (response) => {
+      callback: (response) => {
         setPayStatus(`Payment verified (${response.reference}). Updating...`);
         if (payModal.kind === 'tenant') {
           setHasTenantPass(true);
-          setPayStatus('Payment confirmed!');
+          setPayStatus('Unlocked! Location & caretaker contacts are now active.');
           setTimeout(() => {
             setPayModal(null);
             setPayStatus('');
@@ -489,7 +523,6 @@ export default function App() {
             });
         }
       },
-
       onClose: () => {
         setPayStatus('Checkout closed before payment was completed.');
       },
@@ -511,17 +544,149 @@ export default function App() {
     ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${detailListing.lat},${detailListing.lng}`
     : '';
 
+  // Modern Welcome / Role Selector Screen
+  if (!userRole) {
+    return (
+      <div
+        style={{
+          fontFamily: 'system-ui, -apple-system, sans-serif',
+          minHeight: '100vh',
+          background: 'radial-gradient(circle at 20% 20%, #1d4ed8 0%, #0f172a 40%, #060913 100%)',
+          color: '#f8fafc',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '24px 16px',
+        }}
+      >
+        <div
+          style={{
+            width: '100%',
+            maxWidth: '780px',
+            background: 'rgba(15, 23, 42, 0.72)',
+            border: '1px solid rgba(148, 163, 184, 0.2)',
+            borderRadius: '28px',
+            padding: '32px 24px',
+            backdropFilter: 'blur(18px)',
+            boxShadow: '0 30px 80px rgba(0, 0, 0, 0.55)',
+            textAlign: 'center',
+          }}
+        >
+          <span
+            style={{
+              display: 'inline-block',
+              fontSize: '11px',
+              fontWeight: 800,
+              letterSpacing: '0.1em',
+              textTransform: 'uppercase',
+              color: '#38bdf8',
+              background: 'rgba(56, 189, 248, 0.12)',
+              border: '1px solid rgba(56, 189, 248, 0.35)',
+              padding: '5px 12px',
+              borderRadius: '999px',
+              marginBottom: '16px',
+            }}
+          >
+            Ongata Rongai · Direct-to-Landlord
+          </span>
+
+          <h1
+            style={{
+              margin: '0 0 10px',
+              fontSize: 'clamp(30px, 6vw, 46px)',
+              fontWeight: 800,
+              letterSpacing: '-0.03em',
+              lineHeight: 1.1,
+            }}
+          >
+            Welcome to <span style={{ color: '#38bdf8' }}>Rongai Cribs</span>
+          </h1>
+          <p
+            style={{
+              margin: '0 auto 28px',
+              maxWidth: '520px',
+              fontSize: '15px',
+              color: '#cbd5e1',
+              lineHeight: 1.6,
+            }}
+          >
+            Browse real photos and walkthrough videos before you step out. Tell us how you’re using Rongai Cribs today:
+          </p>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+              gap: '16px',
+              textAlign: 'left',
+            }}
+          >
+            <button
+              onClick={() => chooseRole('tenant')}
+              style={{
+                background: 'linear-gradient(145deg, rgba(14, 165, 233, 0.18), rgba(15, 23, 42, 0.9))',
+                border: '1px solid rgba(56, 189, 248, 0.45)',
+                borderRadius: '20px',
+                padding: '24px 20px',
+                color: '#f8fafc',
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+                transition: 'transform 0.15s ease',
+              }}
+            >
+              <span style={{ fontSize: '26px' }}>🏠</span>
+              <span style={{ fontSize: '19px', fontWeight: 800 }}>I’m looking for a house</span>
+              <span style={{ fontSize: '13px', color: '#94a3b8', lineHeight: 1.45 }}>
+                Filter by rent, unit type &amp; Direct KPLC. Preview room photos &amp; videos free, then unlock exact gate locations &amp; caretaker contacts for KSh 100.
+              </span>
+              <span style={{ marginTop: '8px', fontSize: '13px', fontWeight: 700, color: '#38bdf8' }}>
+                Browse Vacant Houses →
+              </span>
+            </button>
+
+            <button
+              onClick={() => chooseRole('landlord')}
+              style={{
+                background: 'linear-gradient(145deg, rgba(16, 185, 129, 0.18), rgba(15, 23, 42, 0.9))',
+                border: '1px solid rgba(52, 211, 153, 0.45)',
+                borderRadius: '20px',
+                padding: '24px 20px',
+                color: '#f8fafc',
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+                transition: 'transform 0.15s ease',
+              }}
+            >
+              <span style={{ fontSize: '26px' }}>🔑</span>
+              <span style={{ fontSize: '19px', fontWeight: 800 }}>I’m a Landlord / Caretaker</span>
+              <span style={{ fontSize: '13px', color: '#94a3b8', lineHeight: 1.45 }}>
+                Post your vacant unit with photos, walkthrough video, and GPS gate pin. Feature your listing to active house-hunters for KSh 500.
+              </span>
+              <span style={{ marginTop: '8px', fontSize: '13px', fontWeight: 700, color: '#34d399' }}>
+                List a Vacant House →
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       style={{
         fontFamily: 'system-ui, -apple-system, sans-serif',
-        background: 'radial-gradient(circle at top, #172554 0%, #0b1120 42%, #070b14 100%)',
+        background: 'radial-gradient(circle at top, #172554 0%, #0b1120 42%, #060913 100%)',
         color: '#f8fafc',
         minHeight: '100vh',
-        padding: '18px 14px 48px',
+        padding: '18px 14px 56px',
       }}
     >
-      <div style={{ maxWidth: '1040px', margin: '0 auto' }}>
+      <div style={{ maxWidth: '1080px', margin: '0 auto' }}>
         <header
           style={{
             display: 'flex',
@@ -529,31 +694,31 @@ export default function App() {
             alignItems: 'center',
             gap: '14px',
             flexWrap: 'wrap',
-            background: 'rgba(15, 23, 42, 0.85)',
+            background: 'rgba(15, 23, 42, 0.78)',
             border: '1px solid rgba(148, 163, 184, 0.18)',
-            borderRadius: '18px',
-            padding: '16px 18px',
-            marginBottom: '16px',
-            backdropFilter: 'blur(10px)',
+            borderRadius: '20px',
+            padding: '16px 20px',
+            marginBottom: '18px',
+            backdropFilter: 'blur(14px)',
           }}
         >
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <h1 style={{ margin: 0, fontSize: '24px', letterSpacing: '-0.02em', color: '#f8fafc' }}>
+              <h1 style={{ margin: 0, fontSize: '23px', letterSpacing: '-0.025em', color: '#f8fafc' }}>
                 Rongai Cribs
               </h1>
               <span
                 style={{
                   fontSize: '11px',
                   fontWeight: 700,
-                  color: '#38bdf8',
-                  background: 'rgba(56, 189, 248, 0.12)',
-                  border: '1px solid rgba(56, 189, 248, 0.3)',
-                  padding: '2px 8px',
+                  color: userRole === 'landlord' ? '#34d399' : '#38bdf8',
+                  background: userRole === 'landlord' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(56, 189, 248, 0.12)',
+                  border: userRole === 'landlord' ? '1px solid rgba(52, 211, 153, 0.35)' : '1px solid rgba(56, 189, 248, 0.35)',
+                  padding: '2px 9px',
                   borderRadius: '999px',
                 }}
               >
-                LIVE DB
+                {userRole === 'landlord' ? 'LANDLORD MODE' : 'TENANT MODE'}
               </span>
               {isAdminUnlocked && (
                 <span
@@ -572,60 +737,83 @@ export default function App() {
               )}
             </div>
             <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#94a3b8' }}>
-              Direct-to-landlord houses in Ongata Rongai. Tap any house for photos, video &amp; gate map.
+              {userRole === 'landlord'
+                ? 'Publish vacant houses with room photos, walkthrough videos & gate pins.'
+                : 'Preview photos & videos free. Unlock exact gate location & caretaker contacts for KSh 100.'}
             </p>
           </div>
 
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            {hasTenantPass ? (
-              <span
-                style={{
-                  background: 'rgba(16, 185, 129, 0.14)',
-                  border: '1px solid rgba(52, 211, 153, 0.35)',
-                  color: '#6ee7b7',
-                  padding: '9px 13px',
-                  borderRadius: '10px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                }}
-              >
-                Tenant Pass Active
-              </span>
-            ) : (
+            <button
+              onClick={() => {
+                setUserRole('');
+                setShowForm(false);
+              }}
+              style={{
+                background: 'rgba(30, 41, 59, 0.9)',
+                color: '#cbd5e1',
+                border: '1px solid rgba(148, 163, 184, 0.25)',
+                padding: '9px 12px',
+                borderRadius: '11px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                fontSize: '12px',
+              }}
+            >
+              Switch Role
+            </button>
+
+            {userRole === 'tenant' && (
+              hasTenantPass ? (
+                <span
+                  style={{
+                    background: 'rgba(16, 185, 129, 0.14)',
+                    border: '1px solid rgba(52, 211, 153, 0.35)',
+                    color: '#6ee7b7',
+                    padding: '9px 13px',
+                    borderRadius: '11px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                  }}
+                >
+                  ✓ Pass Active
+                </span>
+              ) : (
+                <button
+                  onClick={openTenantUnlockModal}
+                  style={{
+                    background: 'linear-gradient(135deg, #f59e0b, #fbbf24)',
+                    color: '#0f172a',
+                    border: 'none',
+                    padding: '10px 14px',
+                    borderRadius: '11px',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                  }}
+                >
+                  Unlock All · KSh 100
+                </button>
+              )
+            )}
+
+            {(userRole === 'landlord' || isAdminUnlocked) && (
               <button
-                onClick={() => {
-                  setPayModal({ kind: 'tenant', amount: 100, label: 'Tenant Hunting Pass (30 Days)' });
-                  setPayStatus('');
-                }}
+                onClick={() => (showForm ? closeForm() : setShowForm(true))}
                 style={{
-                  background: '#f59e0b',
-                  color: '#0f172a',
+                  background: showForm ? '#334155' : 'linear-gradient(135deg, #10b981, #059669)',
+                  color: '#fff',
                   border: 'none',
-                  padding: '10px 14px',
-                  borderRadius: '10px',
+                  padding: '10px 16px',
+                  borderRadius: '11px',
                   fontWeight: 700,
                   cursor: 'pointer',
                   fontSize: '13px',
                 }}
               >
-                Unlock Contacts · KSh 100
+                {showForm ? 'Close Form' : '+ List Vacant House'}
               </button>
             )}
-            <button
-              onClick={() => (showForm ? closeForm() : setShowForm(true))}
-              style={{
-                background: showForm ? '#334155' : '#10b981',
-                color: '#fff',
-                border: 'none',
-                padding: '10px 16px',
-                borderRadius: '10px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                fontSize: '13px',
-              }}
-            >
-              {showForm ? 'Close Form' : '+ List Vacant House'}
-            </button>
           </div>
         </header>
 
@@ -650,7 +838,7 @@ export default function App() {
             display: 'flex',
             gap: '8px',
             flexWrap: 'wrap',
-            marginBottom: '18px',
+            marginBottom: '20px',
             alignItems: 'center',
           }}
         >
@@ -660,10 +848,10 @@ export default function App() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{
-              padding: '8px 14px',
+              padding: '9px 15px',
               borderRadius: '999px',
-              border: '1px solid #334155',
-              background: 'rgba(30, 41, 59, 0.9)',
+              border: '1px solid rgba(148, 163, 184, 0.25)',
+              background: 'rgba(15, 23, 42, 0.9)',
               color: '#fff',
               fontSize: '13px',
               minWidth: '210px',
@@ -679,9 +867,9 @@ export default function App() {
                 key={type}
                 onClick={() => setTypeFilter(type)}
                 style={{
-                  background: active ? '#38bdf8' : 'rgba(30, 41, 59, 0.85)',
+                  background: active ? '#38bdf8' : 'rgba(15, 23, 42, 0.85)',
                   color: active ? '#0b1120' : '#e2e8f0',
-                  border: active ? '1px solid #7dd3fc' : '1px solid #334155',
+                  border: active ? '1px solid #7dd3fc' : '1px solid rgba(148, 163, 184, 0.2)',
                   padding: '7px 13px',
                   borderRadius: '999px',
                   fontSize: '12px',
@@ -696,9 +884,9 @@ export default function App() {
           <button
             onClick={() => setDirectOnly(!directOnly)}
             style={{
-              background: directOnly ? '#0284c7' : 'rgba(30, 41, 59, 0.85)',
+              background: directOnly ? '#0284c7' : 'rgba(15, 23, 42, 0.85)',
               color: '#fff',
-              border: '1px solid #334155',
+              border: '1px solid rgba(148, 163, 184, 0.2)',
               padding: '7px 13px',
               borderRadius: '999px',
               fontSize: '12px',
@@ -716,8 +904,8 @@ export default function App() {
             style={{
               padding: '7px 13px',
               borderRadius: '999px',
-              border: '1px solid #334155',
-              background: 'rgba(30, 41, 59, 0.85)',
+              border: '1px solid rgba(148, 163, 184, 0.2)',
+              background: 'rgba(15, 23, 42, 0.85)',
               color: '#fff',
               fontSize: '12px',
               width: '145px',
@@ -730,18 +918,19 @@ export default function App() {
           <form
             onSubmit={handleSubmitForm}
             style={{
-              background: '#0f172a',
-              border: '1px solid #334155',
-              padding: '18px',
-              borderRadius: '16px',
-              marginBottom: '20px',
+              background: 'rgba(15, 23, 42, 0.92)',
+              border: '1px solid rgba(148, 163, 184, 0.22)',
+              padding: '20px',
+              borderRadius: '20px',
+              marginBottom: '22px',
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
               gap: '12px',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.35)',
             }}
           >
             <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-              <h3 style={{ margin: 0, fontSize: '16px', color: '#38bdf8' }}>
+              <h3 style={{ margin: 0, fontSize: '17px', color: '#38bdf8' }}>
                 {editingListing ? `Edit Listing: ${editingListing.name}` : 'Publish New Vacant House'}
               </h3>
               <button type="button" onClick={closeForm} style={{ background: 'transparent', color: '#94a3b8', border: 'none', cursor: 'pointer', fontSize: '13px', fontWeight: 600 }}>
@@ -750,7 +939,7 @@ export default function App() {
             </div>
 
             <input placeholder="Apartment Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required style={inputStyle} />
-            <input placeholder="Area / Landmark" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} style={inputStyle} />
+            <input placeholder="Area / Estate (e.g. Nkaimurunya)" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} style={inputStyle} />
             <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} style={inputStyle}>
               {UNIT_TYPES.map((u) => (
                 <option key={u} value={u}>{u}</option>
@@ -768,12 +957,12 @@ export default function App() {
             <input placeholder="Longitude" value={form.lng} onChange={(e) => setForm({ ...form, lng: e.target.value })} style={inputStyle} />
             <input placeholder="Optional Google Maps URL" value={form.mapsUrl} onChange={(e) => setForm({ ...form, mapsUrl: e.target.value })} style={inputStyle} />
 
-            <label style={{ background: '#0b1220', border: '1px dashed #475569', padding: '11px 12px', borderRadius: '10px', fontSize: '12px', cursor: 'pointer', color: '#cbd5e1' }}>
+            <label style={{ background: '#0b1220', border: '1px dashed #475569', padding: '11px 12px', borderRadius: '12px', fontSize: '12px', cursor: 'pointer', color: '#cbd5e1' }}>
               {editingListing?.photo_url ? 'Replace Room Photo (optional)' : 'Room Photo (JPG/PNG)'}
               <input type="file" accept="image/*" onChange={(e) => setForm({ ...form, photoFile: e.target.files?.[0] || null })} style={{ display: 'block', marginTop: '6px', fontSize: '11px' }} />
             </label>
 
-            <label style={{ background: '#0b1220', border: '1px dashed #475569', padding: '11px 12px', borderRadius: '10px', fontSize: '12px', cursor: 'pointer', color: '#cbd5e1' }}>
+            <label style={{ background: '#0b1220', border: '1px dashed #475569', padding: '11px 12px', borderRadius: '12px', fontSize: '12px', cursor: 'pointer', color: '#cbd5e1' }}>
               {editingListing?.video_url ? 'Replace Walkthrough Video (optional)' : 'Walkthrough Video (MP4/MOV)'}
               <input type="file" accept="video/*" onChange={(e) => setForm({ ...form, videoFile: e.target.files?.[0] || null })} style={{ display: 'block', marginTop: '6px', fontSize: '11px' }} />
             </label>
@@ -788,7 +977,7 @@ export default function App() {
                   Open KSh 500 Paystack M-Pesa prompt on publish
                 </label>
               )}
-              <button type="submit" disabled={saving} style={{ background: '#38bdf8', color: '#0f172a', border: 'none', padding: '10px 18px', borderRadius: '10px', fontWeight: 700, cursor: saving ? 'wait' : 'pointer', opacity: saving ? 0.7 : 1 }}>
+              <button type="submit" disabled={saving} style={{ background: '#38bdf8', color: '#0f172a', border: 'none', padding: '10px 20px', borderRadius: '10px', fontWeight: 800, cursor: saving ? 'wait' : 'pointer', opacity: saving ? 0.7 : 1 }}>
                 {saving ? 'Uploading & Saving...' : editingListing ? 'Save Changes' : 'Publish Vacancy'}
               </button>
               {gpsStatus && <span style={{ fontSize: '12px', color: '#34d399' }}>{gpsStatus}</span>}
@@ -804,16 +993,16 @@ export default function App() {
         ) : filteredListings.length === 0 ? (
           <div
             style={{
-              background: '#0f172a',
-              border: '1px solid #334155',
-              borderRadius: '16px',
+              background: 'rgba(15, 23, 42, 0.85)',
+              border: '1px solid rgba(148, 163, 184, 0.2)',
+              borderRadius: '18px',
               padding: '36px 20px',
               textAlign: 'center',
             }}
           >
             <h3 style={{ margin: '0 0 8px' }}>No matching houses right now</h3>
             <p style={{ margin: 0, fontSize: '13px', color: '#94a3b8' }}>
-              Try clearing your filters or click <strong>+ List Vacant House</strong> to add a new unit.
+              Try clearing your filters or switching to Landlord Mode to list a new unit.
             </p>
           </div>
         ) : (
@@ -821,7 +1010,7 @@ export default function App() {
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-              gap: '16px',
+              gap: '18px',
             }}
           >
             {filteredListings.map((item) => {
@@ -832,20 +1021,20 @@ export default function App() {
                   key={item.id}
                   onClick={() => openDetailModal(item)}
                   style={{
-                    background: 'rgba(15, 23, 42, 0.92)',
-                    border: '1px solid rgba(148, 163, 184, 0.2)',
-                    borderRadius: '16px',
+                    background: 'rgba(15, 23, 42, 0.88)',
+                    border: '1px solid rgba(148, 163, 184, 0.18)',
+                    borderRadius: '20px',
                     overflow: 'hidden',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
-                    boxShadow: '0 12px 28px rgba(0, 0, 0, 0.28)',
+                    boxShadow: '0 16px 36px rgba(0, 0, 0, 0.34)',
                   }}
                 >
                   <div
                     style={{
                       position: 'relative',
-                      height: '176px',
+                      height: '190px',
                       background: hasPhoto
                         ? '#0b1220'
                         : 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
@@ -863,11 +1052,11 @@ export default function App() {
                       />
                     ) : (
                       <div style={{ textAlign: 'center', padding: '16px' }}>
-                        <div style={{ fontSize: '12px', fontWeight: 700, color: '#38bdf8', letterSpacing: '0.04em' }}>
-                          GATE MAP &amp; DETAILS
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: '#38bdf8', letterSpacing: '0.06em' }}>
+                          {canViewGateAndContacts ? 'GATE MAP & DETAILS' : 'LOCKED GATE LOCATION'}
                         </div>
                         <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
-                          Tap to open full tour
+                          Tap to view details
                         </div>
                       </div>
                     )}
@@ -875,8 +1064,8 @@ export default function App() {
                     <div
                       style={{
                         position: 'absolute',
-                        top: '10px',
-                        left: '10px',
+                        top: '12px',
+                        left: '12px',
                         display: 'flex',
                         gap: '6px',
                         flexWrap: 'wrap',
@@ -886,11 +1075,11 @@ export default function App() {
                         style={{
                           background: 'rgba(2, 6, 23, 0.8)',
                           color: item.units_left > 0 ? '#34d399' : '#f87171',
-                          padding: '4px 9px',
+                          padding: '4px 10px',
                           borderRadius: '999px',
                           fontSize: '11px',
                           fontWeight: 700,
-                          backdropFilter: 'blur(6px)',
+                          backdropFilter: 'blur(8px)',
                         }}
                       >
                         {item.units_left > 0 ? `${item.units_left} left` : 'Full'}
@@ -898,9 +1087,9 @@ export default function App() {
                       {item.landlord_paid && (
                         <span
                           style={{
-                            background: 'rgba(16, 185, 129, 0.9)',
+                            background: 'rgba(16, 185, 129, 0.92)',
                             color: '#06281e',
-                            padding: '4px 9px',
+                            padding: '4px 10px',
                             borderRadius: '999px',
                             fontSize: '11px',
                             fontWeight: 800,
@@ -914,23 +1103,24 @@ export default function App() {
                     <div
                       style={{
                         position: 'absolute',
-                        bottom: '10px',
-                        right: '10px',
+                        bottom: '12px',
+                        right: '12px',
                         background: 'rgba(2, 6, 23, 0.84)',
                         color: '#f8fafc',
-                        padding: '4px 9px',
+                        padding: '4px 10px',
                         borderRadius: '8px',
                         fontSize: '11px',
                         fontWeight: 600,
+                        backdropFilter: 'blur(6px)',
                       }}
                     >
-                      {hasVideo ? 'Photo + Video' : hasPhoto ? 'Room Photo' : 'Map Ready'}
+                      {hasVideo ? 'Photo + Video' : hasPhoto ? 'Room Photo' : 'Preview'}
                     </div>
                   </div>
 
-                  <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
+                  <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
-                      <h2 style={{ margin: 0, fontSize: '17px', lineHeight: 1.25 }}>{item.name}</h2>
+                      <h2 style={{ margin: 0, fontSize: '17px', lineHeight: 1.25, fontWeight: 700 }}>{item.name}</h2>
                       <span style={{ color: '#34d399', fontWeight: 800, fontSize: '15px', whiteSpace: 'nowrap' }}>
                         KSh {Number(item.rent).toLocaleString()}
                       </span>
@@ -940,15 +1130,15 @@ export default function App() {
                       {item.area} · {item.availability}
                     </p>
 
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: 'auto', paddingTop: '4px' }}>
-                      <span style={{ background: '#1e293b', color: '#7dd3fc', padding: '4px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 600 }}>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: 'auto', paddingTop: '6px', alignItems: 'center' }}>
+                      <span style={{ background: '#1e293b', color: '#7dd3fc', padding: '4px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 600 }}>
                         {item.type}
                       </span>
-                      <span style={{ background: '#1e293b', color: '#cbd5e1', padding: '4px 9px', borderRadius: '8px', fontSize: '11px' }}>
+                      <span style={{ background: '#1e293b', color: '#cbd5e1', padding: '4px 10px', borderRadius: '8px', fontSize: '11px' }}>
                         {item.meter}
                       </span>
                       <span style={{ marginLeft: 'auto', color: '#38bdf8', fontSize: '12px', fontWeight: 700 }}>
-                        View details →
+                        {canViewGateAndContacts ? 'Open →' : '🔒 Unlock →'}
                       </span>
                     </div>
                   </div>
@@ -965,8 +1155,8 @@ export default function App() {
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(2, 6, 23, 0.84)',
-            backdropFilter: 'blur(6px)',
+            background: 'rgba(2, 6, 23, 0.86)',
+            backdropFilter: 'blur(8px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -979,13 +1169,13 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             style={{
               background: '#0f172a',
-              border: '1px solid #334155',
-              borderRadius: '18px',
+              border: '1px solid rgba(148, 163, 184, 0.25)',
+              borderRadius: '22px',
               width: '100%',
               maxWidth: '720px',
               maxHeight: '92vh',
               overflowY: 'auto',
-              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.65)',
+              boxShadow: '0 28px 70px rgba(0, 0, 0, 0.7)',
             }}
           >
             <div
@@ -998,7 +1188,7 @@ export default function App() {
                 alignItems: 'center',
                 gap: '10px',
                 flexWrap: 'wrap',
-                padding: '14px 16px',
+                padding: '14px 18px',
                 background: 'rgba(15, 23, 42, 0.96)',
                 borderBottom: '1px solid #1e293b',
               }}
@@ -1062,7 +1252,7 @@ export default function App() {
               {[
                 { key: 'photo', label: detailListing.photo_url ? 'Room Photo ✓' : 'Room Photo' },
                 { key: 'video', label: detailListing.video_url ? 'Walkthrough Video ✓' : 'Walkthrough Video' },
-                { key: 'map', label: 'Gate Map' },
+                { key: 'map', label: canViewGateAndContacts ? 'Gate Map' : '🔒 Gate Map' },
               ].map((tab) => {
                 const active = mediaTab === tab.key;
                 return (
@@ -1114,14 +1304,50 @@ export default function App() {
             )}
 
             {mediaTab === 'map' && (
-              <iframe
-                title="Rongai Coordinate Map"
-                width="100%"
-                height="310"
-                style={{ border: 0, display: 'block' }}
-                loading="lazy"
-                src={detailMapEmbedUrl}
-              />
+              canViewGateAndContacts ? (
+                <iframe
+                  title="Rongai Coordinate Map"
+                  width="100%"
+                  height="310"
+                  style={{ border: 0, display: 'block' }}
+                  loading="lazy"
+                  src={detailMapEmbedUrl}
+                />
+              ) : (
+                <div
+                  style={{
+                    height: '310px',
+                    background: 'radial-gradient(circle, rgba(30, 58, 138, 0.35), #020617 75%)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '24px',
+                    textAlign: 'center',
+                  }}
+                >
+                  <div style={{ fontSize: '36px', marginBottom: '10px' }}>🔒</div>
+                  <h3 style={{ margin: '0 0 6px', fontSize: '18px' }}>Exact Gate Location Locked</h3>
+                  <p style={{ margin: '0 0 18px', fontSize: '13px', color: '#94a3b8', maxWidth: '340px', lineHeight: 1.5 }}>
+                    Located in <strong>{detailListing.area}</strong>. Unlock the exact GPS gate pin, Google Maps Directions, Street View, and Caretaker contacts for all houses for 30 days.
+                  </p>
+                  <button
+                    onClick={openTenantUnlockModal}
+                    style={{
+                      background: 'linear-gradient(135deg, #f59e0b, #fbbf24)',
+                      color: '#0f172a',
+                      border: 'none',
+                      padding: '12px 20px',
+                      borderRadius: '12px',
+                      fontWeight: 800,
+                      fontSize: '14px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Unlock Location &amp; Contacts · KSh 100
+                  </button>
+                </div>
+              )
             )}
 
             <div style={{ padding: '18px' }}>
@@ -1137,62 +1363,71 @@ export default function App() {
                 </span>
               </div>
 
-              <p style={{ margin: '0 0 14px', fontSize: '13px', color: '#cbd5e1', lineHeight: 1.5 }}>
+              <p style={{ margin: '0 0 14px', fontSize: '13px', color: '#cbd5e1', lineHeight: 1.55 }}>
                 <strong>Meter:</strong> {detailListing.meter} · <strong>Water:</strong> {detailListing.water}
                 <br />
-                <strong>Gate Coords:</strong> <code>{detailCoordsLabel}</code>
+                <strong>Gate Location:</strong>{' '}
+                {canViewGateAndContacts ? (
+                  <code>{detailCoordsLabel}</code>
+                ) : (
+                  <span style={{ color: '#fbbf24', fontWeight: 600 }}>
+                    {detailListing.area} (Exact pin hidden — unlock for KSh 100)
+                  </span>
+                )}
               </p>
 
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '14px' }}>
-                <button
-                  onClick={() => requireAdmin(() => handleAdjustUnits(detailListing.id, -1))}
-                  style={{ background: '#1e293b', color: '#fff', border: '1px solid #475569', padding: '7px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '12px' }}
-                >
-                  -1 Unit
-                </button>
-                <button
-                  onClick={() => requireAdmin(() => handleAdjustUnits(detailListing.id, 1))}
-                  style={{ background: '#1e293b', color: '#fff', border: '1px solid #475569', padding: '7px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '12px' }}
-                >
-                  +1 Unit
-                </button>
-                {!detailListing.landlord_paid && (
+              {(userRole === 'landlord' || isAdminUnlocked) && (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '14px' }}>
                   <button
-                    onClick={() => {
-                      setPayModal({
-                        kind: 'landlord',
-                        listingId: detailListing.id,
-                        amount: 500,
-                        label: `Landlord Vacancy Listing — ${detailListing.name}`,
-                      });
-                      setPayStatus('');
-                    }}
-                    style={{ background: '#10b981', color: '#fff', border: 'none', padding: '7px 13px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '12px' }}
+                    onClick={() => requireAdmin(() => handleAdjustUnits(detailListing.id, -1))}
+                    style={{ background: '#1e293b', color: '#fff', border: '1px solid #475569', padding: '7px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '12px' }}
                   >
-                    Pay KSh 500 to Feature
+                    -1 Unit
                   </button>
-                )}
-              </div>
+                  <button
+                    onClick={() => requireAdmin(() => handleAdjustUnits(detailListing.id, 1))}
+                    style={{ background: '#1e293b', color: '#fff', border: '1px solid #475569', padding: '7px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '12px' }}
+                  >
+                    +1 Unit
+                  </button>
+                  {!detailListing.landlord_paid && (
+                    <button
+                      onClick={() => {
+                        setPayModal({
+                          kind: 'landlord',
+                          listingId: detailListing.id,
+                          amount: 500,
+                          label: `Landlord Vacancy Listing — ${detailListing.name}`,
+                        });
+                        setPayStatus('');
+                      }}
+                      style={{ background: '#10b981', color: '#fff', border: 'none', padding: '7px 13px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '12px' }}
+                    >
+                      Pay KSh 500 to Feature
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                <a
-                  href={detailDirectionsUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ background: '#10b981', color: '#fff', textDecoration: 'none', padding: '10px 14px', borderRadius: '10px', fontWeight: 700, fontSize: '13px' }}
-                >
-                  Directions
-                </a>
-                <a
-                  href={detailStreetViewUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ background: '#38bdf8', color: '#0f172a', textDecoration: 'none', padding: '10px 14px', borderRadius: '10px', fontWeight: 700, fontSize: '13px' }}
-                >
-                  Street View
-                </a>
-                {hasTenantPass ? (
+                {canViewGateAndContacts ? (
                   <>
+                    <a
+                      href={detailDirectionsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ background: '#10b981', color: '#fff', textDecoration: 'none', padding: '10px 14px', borderRadius: '10px', fontWeight: 700, fontSize: '13px' }}
+                    >
+                      Directions
+                    </a>
+                    <a
+                      href={detailStreetViewUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ background: '#38bdf8', color: '#0f172a', textDecoration: 'none', padding: '10px 14px', borderRadius: '10px', fontWeight: 700, fontSize: '13px' }}
+                    >
+                      Street View
+                    </a>
                     <a
                       href={`tel:${(detailListing.phone || '').replace(/\s/g, '')}`}
                       style={{ background: '#334155', color: '#fff', textDecoration: 'none', padding: '10px 14px', borderRadius: '10px', fontWeight: 700, fontSize: '13px' }}
@@ -1210,13 +1445,20 @@ export default function App() {
                   </>
                 ) : (
                   <button
-                    onClick={() => {
-                      setPayModal({ kind: 'tenant', amount: 100, label: 'Tenant Hunting Pass (30 Days)' });
-                      setPayStatus('');
+                    onClick={openTenantUnlockModal}
+                    style={{
+                      width: '100%',
+                      background: 'linear-gradient(135deg, #f59e0b, #fbbf24)',
+                      color: '#0f172a',
+                      border: 'none',
+                      padding: '13px 16px',
+                      borderRadius: '12px',
+                      fontWeight: 800,
+                      fontSize: '14px',
+                      cursor: 'pointer',
                     }}
-                    style={{ background: '#f59e0b', color: '#0f172a', border: 'none', padding: '10px 14px', borderRadius: '10px', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}
                   >
-                    Unlock {maskPhone(detailListing.phone)} (KSh 100)
+                    🔒 Unlock Gate Location, Directions &amp; {maskPhone(detailListing.phone)} — KSh 100
                   </button>
                 )}
               </div>
@@ -1245,14 +1487,14 @@ export default function App() {
             style={{
               background: '#1e293b',
               border: '1px solid #475569',
-              borderRadius: '14px',
-              padding: '20px',
-              maxWidth: '380px',
+              borderRadius: '16px',
+              padding: '22px',
+              maxWidth: '390px',
               width: '100%',
             }}
           >
             <h3 style={{ margin: '0 0 6px', color: '#34d399' }}>Pay with M-Pesa (Paystack)</h3>
-            <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#cbd5e1' }}>
+            <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#cbd5e1', lineHeight: 1.45 }}>
               {payModal.label} — <strong>KSh {payModal.amount}</strong>
             </p>
             <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '6px' }}>
@@ -1271,13 +1513,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPayModal(null)}
-                style={{ background: '#334155', color: '#fff', border: 'none', padding: '9px 14px', borderRadius: '8px', cursor: 'pointer' }}
+                style={{ background: '#334155', color: '#fff', border: 'none', padding: '10px 14px', borderRadius: '10px', cursor: 'pointer' }}
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                style={{ background: '#10b981', color: '#fff', border: 'none', padding: '9px 16px', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}
+                style={{ background: '#10b981', color: '#fff', border: 'none', padding: '10px 16px', borderRadius: '10px', fontWeight: 700, cursor: 'pointer' }}
               >
                 Proceed to M-Pesa
               </button>
@@ -1306,8 +1548,8 @@ export default function App() {
             style={{
               background: '#1e293b',
               border: '1px solid #475569',
-              borderRadius: '14px',
-              padding: '20px',
+              borderRadius: '16px',
+              padding: '22px',
               maxWidth: '340px',
               width: '100%',
             }}
@@ -1331,13 +1573,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPinModal(null)}
-                style={{ background: '#334155', color: '#fff', border: 'none', padding: '9px 14px', borderRadius: '8px', cursor: 'pointer' }}
+                style={{ background: '#334155', color: '#fff', border: 'none', padding: '9px 14px', borderRadius: '10px', cursor: 'pointer' }}
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                style={{ background: '#38bdf8', color: '#0f172a', border: 'none', padding: '9px 16px', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}
+                style={{ background: '#38bdf8', color: '#0f172a', border: 'none', padding: '9px 16px', borderRadius: '10px', fontWeight: 700, cursor: 'pointer' }}
               >
                 Unlock
               </button>
