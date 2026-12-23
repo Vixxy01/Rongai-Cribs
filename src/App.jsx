@@ -19,6 +19,16 @@ const UNIT_TYPES = [
   '4 Bedroom+',
 ];
 
+const RENT_OPTIONS = [
+  { label: 'Any Budget', value: '' },
+  { label: 'Under KSh 6,000', value: '6000' },
+  { label: 'Under KSh 10,000', value: '10000' },
+  { label: 'Under KSh 15,000', value: '15000' },
+  { label: 'Under KSh 20,000', value: '20000' },
+  { label: 'Under KSh 30,000', value: '30000' },
+  { label: 'Under KSh 50,000', value: '50000' },
+];
+
 const EMPTY_FORM = {
   name: '',
   area: '',
@@ -88,13 +98,35 @@ async function uploadMedia(file, folder) {
 const inputStyle = {
   padding: '12px 14px',
   borderRadius: '12px',
-  border: '1px solid rgba(148, 163, 184, 0.25)',
-  background: 'rgba(11, 18, 32, 0.9)',
+  border: '1px solid rgba(148, 163, 184, 0.22)',
+  background: 'rgba(9, 13, 24, 0.85)',
   color: '#f8fafc',
   fontSize: '14px',
   outline: 'none',
   width: '100%',
   boxSizing: 'border-box',
+};
+
+const filterControlStyle = {
+  padding: '10px 14px',
+  borderRadius: '12px',
+  border: '1px solid rgba(148, 163, 184, 0.2)',
+  background: 'rgba(9, 13, 24, 0.8)',
+  color: '#f8fafc',
+  fontSize: '13px',
+  fontWeight: 500,
+  outline: 'none',
+  cursor: 'pointer',
+  minHeight: '42px',
+  boxSizing: 'border-box',
+};
+
+const pageBgStyle = {
+  fontFamily: 'Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
+  background:
+    'radial-gradient(ellipse 80% 50% at 15% -10%, rgba(56, 189, 248, 0.22), transparent 60%), radial-gradient(ellipse 70% 45% at 90% 5%, rgba(16, 185, 129, 0.16), transparent 60%), radial-gradient(ellipse 60% 50% at 50% 100%, rgba(99, 102, 241, 0.14), transparent 65%), #050811',
+  color: '#f8fafc',
+  minHeight: '100vh',
 };
 
 export default function App() {
@@ -156,12 +188,17 @@ export default function App() {
     } catch {
       // Ignore
     }
-    if (role === 'landlord') {
-      setShowForm(true);
-    } else {
-      setShowForm(false);
-    }
+    setShowForm(role === 'landlord');
   };
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setTypeFilter('All');
+    setMaxRent('');
+    setDirectOnly(false);
+  };
+
+  const hasActiveFilters = Boolean(searchQuery.trim() || typeFilter !== 'All' || maxRent || directOnly);
 
   const fetchListings = async () => {
     setLoading(true);
@@ -177,7 +214,6 @@ export default function App() {
       const rows = data || [];
       setListings(rows);
 
-      // Deep-link: auto-open ?house=<id> if shared
       const params = new URLSearchParams(window.location.search);
       const sharedId = params.get('house');
       if (sharedId) {
@@ -208,13 +244,9 @@ export default function App() {
     if (!detailListingId && !payModal && !pinModal) return;
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return;
-      if (pinModal) {
-        setPinModal(null);
-      } else if (payModal) {
-        setPayModal(null);
-      } else {
-        setDetailListingId(null);
-      }
+      if (pinModal) setPinModal(null);
+      else if (payModal) setPayModal(null);
+      else setDetailListingId(null);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -234,7 +266,6 @@ export default function App() {
 
   const detailListing = listings.find((item) => item.id === detailListingId) || null;
   const canViewGateAndContacts = hasTenantPass || isAdminUnlocked;
-
 
   const openDetailModal = (item) => {
     setDetailListingId(item.id);
@@ -366,12 +397,8 @@ export default function App() {
       let photoUrl = editingListing ? editingListing.photo_url || '' : '';
       let videoUrl = editingListing ? editingListing.video_url || '' : '';
 
-      if (form.photoFile) {
-        photoUrl = await uploadMedia(form.photoFile, 'photos');
-      }
-      if (form.videoFile) {
-        videoUrl = await uploadMedia(form.videoFile, 'videos');
-      }
+      if (form.photoFile) photoUrl = await uploadMedia(form.photoFile, 'photos');
+      if (form.videoFile) videoUrl = await uploadMedia(form.videoFile, 'videos');
 
       const payload = {
         name: form.name.trim(),
@@ -545,15 +572,11 @@ export default function App() {
     ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${detailListing.lat},${detailListing.lng}`
     : '';
 
-  // Modern Welcome / Role Selector Screen
   if (!userRole) {
     return (
       <div
         style={{
-          fontFamily: 'system-ui, -apple-system, sans-serif',
-          minHeight: '100vh',
-          background: 'radial-gradient(circle at 20% 20%, #1d4ed8 0%, #0f172a 40%, #060913 100%)',
-          color: '#f8fafc',
+          ...pageBgStyle,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -563,61 +586,72 @@ export default function App() {
         <div
           style={{
             width: '100%',
-            maxWidth: '780px',
-            background: 'rgba(15, 23, 42, 0.72)',
-            border: '1px solid rgba(148, 163, 184, 0.2)',
-            borderRadius: '28px',
-            padding: '32px 24px',
-            backdropFilter: 'blur(18px)',
-            boxShadow: '0 30px 80px rgba(0, 0, 0, 0.55)',
+            maxWidth: '800px',
+            background: 'rgba(13, 19, 36, 0.72)',
+            border: '1px solid rgba(148, 163, 184, 0.18)',
+            borderRadius: '30px',
+            padding: '38px 26px',
+            backdropFilter: 'blur(22px)',
+            boxShadow: '0 32px 90px rgba(0, 0, 0, 0.6)',
             textAlign: 'center',
           }}
         >
           <span
             style={{
-              display: 'inline-block',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
               fontSize: '11px',
-              fontWeight: 800,
+              fontWeight: 700,
               letterSpacing: '0.1em',
               textTransform: 'uppercase',
-              color: '#38bdf8',
+              color: '#7dd3fc',
               background: 'rgba(56, 189, 248, 0.12)',
-              border: '1px solid rgba(56, 189, 248, 0.35)',
-              padding: '5px 12px',
+              border: '1px solid rgba(56, 189, 248, 0.3)',
+              padding: '6px 14px',
               borderRadius: '999px',
-              marginBottom: '16px',
+              marginBottom: '18px',
             }}
           >
-            Ongata Rongai · Direct-to-Landlord
+            ✦ Ongata Rongai · Direct-to-Landlord
           </span>
 
           <h1
             style={{
-              margin: '0 0 10px',
-              fontSize: 'clamp(30px, 6vw, 46px)',
+              margin: '0 0 12px',
+              fontSize: 'clamp(32px, 6vw, 50px)',
               fontWeight: 800,
-              letterSpacing: '-0.03em',
-              lineHeight: 1.1,
+              letterSpacing: '-0.035em',
+              lineHeight: 1.08,
             }}
           >
-            Welcome to <span style={{ color: '#38bdf8' }}>Rongai Cribs</span>
+            Welcome to{' '}
+            <span
+              style={{
+                background: 'linear-gradient(90deg, #38bdf8, #34d399)',
+                WebkitBackgroundClip: 'text',
+                WebkitTextFillColor: 'transparent',
+              }}
+            >
+              Rongai Cribs
+            </span>
           </h1>
           <p
             style={{
-              margin: '0 auto 28px',
+              margin: '0 auto 30px',
               maxWidth: '520px',
               fontSize: '15px',
-              color: '#cbd5e1',
+              color: '#94a3b8',
               lineHeight: 1.6,
             }}
           >
-            Browse real photos and walkthrough videos before you step out. Tell us how you’re using Rongai Cribs today:
+            Preview real room photos &amp; walkthrough videos before you move. Pick your mode below:
           </p>
 
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
               gap: '16px',
               textAlign: 'left',
             }}
@@ -625,22 +659,21 @@ export default function App() {
             <button
               onClick={() => chooseRole('tenant')}
               style={{
-                background: 'linear-gradient(145deg, rgba(14, 165, 233, 0.18), rgba(15, 23, 42, 0.9))',
-                border: '1px solid rgba(56, 189, 248, 0.45)',
-                borderRadius: '20px',
-                padding: '24px 20px',
+                background: 'linear-gradient(155deg, rgba(56, 189, 248, 0.14), rgba(15, 23, 42, 0.85))',
+                border: '1px solid rgba(56, 189, 248, 0.35)',
+                borderRadius: '22px',
+                padding: '24px 22px',
                 color: '#f8fafc',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
-                transition: 'transform 0.15s ease',
               }}
             >
               <span style={{ fontSize: '26px' }}>🏠</span>
               <span style={{ fontSize: '19px', fontWeight: 800 }}>I’m looking for a house</span>
-              <span style={{ fontSize: '13px', color: '#94a3b8', lineHeight: 1.45 }}>
-                Filter by rent, unit type &amp; Direct KPLC. Preview room photos &amp; videos free, then unlock exact gate locations &amp; caretaker contacts for KSh 100.
+              <span style={{ fontSize: '13px', color: '#94a3b8', lineHeight: 1.5 }}>
+                Filter cleanly by room type, budget &amp; KPLC meter. Unlock exact gate location &amp; caretaker contacts for KSh 100.
               </span>
               <span style={{ marginTop: '8px', fontSize: '13px', fontWeight: 700, color: '#38bdf8' }}>
                 Browse Vacant Houses →
@@ -650,22 +683,21 @@ export default function App() {
             <button
               onClick={() => chooseRole('landlord')}
               style={{
-                background: 'linear-gradient(145deg, rgba(16, 185, 129, 0.18), rgba(15, 23, 42, 0.9))',
-                border: '1px solid rgba(52, 211, 153, 0.45)',
-                borderRadius: '20px',
-                padding: '24px 20px',
+                background: 'linear-gradient(155deg, rgba(16, 185, 129, 0.14), rgba(15, 23, 42, 0.85))',
+                border: '1px solid rgba(52, 211, 153, 0.35)',
+                borderRadius: '22px',
+                padding: '24px 22px',
                 color: '#f8fafc',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
-                transition: 'transform 0.15s ease',
               }}
             >
               <span style={{ fontSize: '26px' }}>🔑</span>
               <span style={{ fontSize: '19px', fontWeight: 800 }}>I’m a Landlord / Caretaker</span>
-              <span style={{ fontSize: '13px', color: '#94a3b8', lineHeight: 1.45 }}>
-                Post your vacant unit with photos, walkthrough video, and GPS gate pin. Feature your listing to active house-hunters for KSh 500.
+              <span style={{ fontSize: '13px', color: '#94a3b8', lineHeight: 1.5 }}>
+                Post your vacant unit with photos, video, and GPS gate pin. Feature it to active house-hunters for KSh 500.
               </span>
               <span style={{ marginTop: '8px', fontSize: '13px', fontWeight: 700, color: '#34d399' }}>
                 List a Vacant House →
@@ -678,16 +710,9 @@ export default function App() {
   }
 
   return (
-    <div
-      style={{
-        fontFamily: 'system-ui, -apple-system, sans-serif',
-        background: 'radial-gradient(circle at top, #172554 0%, #0b1120 42%, #060913 100%)',
-        color: '#f8fafc',
-        minHeight: '100vh',
-        padding: '18px 14px 56px',
-      }}
-    >
-      <div style={{ maxWidth: '1080px', margin: '0 auto' }}>
+    <div style={{ ...pageBgStyle, padding: '18px 14px 64px' }}>
+      <div style={{ maxWidth: '1100px', margin: '0 auto' }}>
+        {/* Header */}
         <header
           style={{
             display: 'flex',
@@ -695,41 +720,53 @@ export default function App() {
             alignItems: 'center',
             gap: '14px',
             flexWrap: 'wrap',
-            background: 'rgba(15, 23, 42, 0.78)',
-            border: '1px solid rgba(148, 163, 184, 0.18)',
-            borderRadius: '20px',
+            background: 'rgba(13, 19, 36, 0.72)',
+            border: '1px solid rgba(148, 163, 184, 0.16)',
+            borderRadius: '22px',
             padding: '16px 20px',
-            marginBottom: '18px',
-            backdropFilter: 'blur(14px)',
+            marginBottom: '16px',
+            backdropFilter: 'blur(18px)',
+            boxShadow: '0 14px 40px rgba(0, 0, 0, 0.35)',
           }}
         >
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <h1 style={{ margin: 0, fontSize: '23px', letterSpacing: '-0.025em', color: '#f8fafc' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '9px', flexWrap: 'wrap' }}>
+              <h1
+                style={{
+                  margin: 0,
+                  fontSize: '23px',
+                  fontWeight: 800,
+                  letterSpacing: '-0.03em',
+                  background: 'linear-gradient(90deg, #f8fafc, #7dd3fc)',
+                  WebkitBackgroundClip: 'text',
+                  WebkitTextFillColor: 'transparent',
+                }}
+              >
                 Rongai Cribs
               </h1>
               <span
                 style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
+                  fontSize: '10px',
+                  fontWeight: 800,
+                  letterSpacing: '0.06em',
                   color: userRole === 'landlord' ? '#34d399' : '#38bdf8',
                   background: userRole === 'landlord' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(56, 189, 248, 0.12)',
-                  border: userRole === 'landlord' ? '1px solid rgba(52, 211, 153, 0.35)' : '1px solid rgba(56, 189, 248, 0.35)',
-                  padding: '2px 9px',
+                  border: userRole === 'landlord' ? '1px solid rgba(52, 211, 153, 0.3)' : '1px solid rgba(56, 189, 248, 0.3)',
+                  padding: '3px 9px',
                   borderRadius: '999px',
                 }}
               >
-                {userRole === 'landlord' ? 'LANDLORD MODE' : 'TENANT MODE'}
+                {userRole === 'landlord' ? 'LANDLORD' : 'TENANT'}
               </span>
               {isAdminUnlocked && (
                 <span
                   style={{
-                    fontSize: '11px',
-                    fontWeight: 700,
+                    fontSize: '10px',
+                    fontWeight: 800,
                     color: '#fbbf24',
                     background: 'rgba(251, 191, 36, 0.12)',
                     border: '1px solid rgba(251, 191, 36, 0.3)',
-                    padding: '2px 8px',
+                    padding: '3px 8px',
                     borderRadius: '999px',
                   }}
                 >
@@ -737,10 +774,10 @@ export default function App() {
                 </span>
               )}
             </div>
-            <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#94a3b8' }}>
+            <p style={{ margin: '4px 0 0', fontSize: '12.5px', color: '#94a3b8' }}>
               {userRole === 'landlord'
-                ? 'Publish vacant houses with room photos, walkthrough videos & gate pins.'
-                : 'Preview photos & videos free. Unlock exact gate location & caretaker contacts for KSh 100.'}
+                ? 'List vacant units with photos, videos & gate pins.'
+                : 'Preview free. Unlock gate locations & caretaker contacts for KSh 100.'}
             </p>
           </div>
 
@@ -751,11 +788,11 @@ export default function App() {
                 setShowForm(false);
               }}
               style={{
-                background: 'rgba(30, 41, 59, 0.9)',
+                background: 'rgba(30, 41, 59, 0.8)',
                 color: '#cbd5e1',
-                border: '1px solid rgba(148, 163, 184, 0.25)',
-                padding: '9px 12px',
-                borderRadius: '11px',
+                border: '1px solid rgba(148, 163, 184, 0.22)',
+                padding: '9px 13px',
+                borderRadius: '12px',
                 fontWeight: 600,
                 cursor: 'pointer',
                 fontSize: '12px',
@@ -772,7 +809,7 @@ export default function App() {
                     border: '1px solid rgba(52, 211, 153, 0.35)',
                     color: '#6ee7b7',
                     padding: '9px 13px',
-                    borderRadius: '11px',
+                    borderRadius: '12px',
                     fontSize: '12px',
                     fontWeight: 700,
                   }}
@@ -786,8 +823,8 @@ export default function App() {
                     background: 'linear-gradient(135deg, #f59e0b, #fbbf24)',
                     color: '#0f172a',
                     border: 'none',
-                    padding: '10px 14px',
-                    borderRadius: '11px',
+                    padding: '10px 15px',
+                    borderRadius: '12px',
                     fontWeight: 800,
                     cursor: 'pointer',
                     fontSize: '13px',
@@ -806,7 +843,7 @@ export default function App() {
                   color: '#fff',
                   border: 'none',
                   padding: '10px 16px',
-                  borderRadius: '11px',
+                  borderRadius: '12px',
                   fontWeight: 700,
                   cursor: 'pointer',
                   fontSize: '13px',
@@ -821,7 +858,7 @@ export default function App() {
         {errorMsg && (
           <div
             style={{
-              background: '#450a0a',
+              background: 'rgba(69, 10, 10, 0.85)',
               border: '1px solid #991b1b',
               color: '#fca5a5',
               padding: '12px 14px',
@@ -834,100 +871,113 @@ export default function App() {
           </div>
         )}
 
+        {/* Modern Compact Filter Toolbar */}
         <section
           style={{
-            display: 'flex',
-            gap: '8px',
-            flexWrap: 'wrap',
+            background: 'rgba(13, 19, 36, 0.68)',
+            border: '1px solid rgba(148, 163, 184, 0.16)',
+            borderRadius: '18px',
+            padding: '12px',
             marginBottom: '20px',
+            backdropFilter: 'blur(16px)',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+            gap: '10px',
             alignItems: 'center',
           }}
         >
           <input
             type="text"
-            placeholder="Search area or apartment..."
+            placeholder="🔍 Search estate or apartment..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            style={{
-              padding: '9px 15px',
-              borderRadius: '999px',
-              border: '1px solid rgba(148, 163, 184, 0.25)',
-              background: 'rgba(15, 23, 42, 0.9)',
-              color: '#fff',
-              fontSize: '13px',
-              minWidth: '210px',
-              flex: '1 1 210px',
-              maxWidth: '300px',
-              outline: 'none',
-            }}
+            style={{ ...filterControlStyle, cursor: 'text', gridColumn: 'span 1' }}
           />
-          {['All', ...UNIT_TYPES].map((type) => {
-            const active = typeFilter === type;
-            return (
-              <button
-                key={type}
-                onClick={() => setTypeFilter(type)}
-                style={{
-                  background: active ? '#38bdf8' : 'rgba(15, 23, 42, 0.85)',
-                  color: active ? '#0b1120' : '#e2e8f0',
-                  border: active ? '1px solid #7dd3fc' : '1px solid rgba(148, 163, 184, 0.2)',
-                  padding: '7px 13px',
-                  borderRadius: '999px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {type}
-              </button>
-            );
-          })}
+
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            style={filterControlStyle}
+            aria-label="Filter by room type"
+          >
+            <option value="All">All Room Types</option>
+            {UNIT_TYPES.map((type) => (
+              <option key={type} value={type}>{type}</option>
+            ))}
+          </select>
+
+          <select
+            value={maxRent}
+            onChange={(e) => setMaxRent(e.target.value)}
+            style={filterControlStyle}
+            aria-label="Filter by max rent"
+          >
+            {RENT_OPTIONS.map((opt) => (
+              <option key={opt.label} value={opt.value}>{opt.label}</option>
+            ))}
+          </select>
+
           <button
             onClick={() => setDirectOnly(!directOnly)}
             style={{
-              background: directOnly ? '#0284c7' : 'rgba(15, 23, 42, 0.85)',
-              color: '#fff',
-              border: '1px solid rgba(148, 163, 184, 0.2)',
-              padding: '7px 13px',
-              borderRadius: '999px',
-              fontSize: '12px',
+              ...filterControlStyle,
+              background: directOnly
+                ? 'linear-gradient(135deg, rgba(14, 165, 233, 0.3), rgba(16, 185, 129, 0.25))'
+                : 'rgba(9, 13, 24, 0.8)',
+              border: directOnly
+                ? '1px solid rgba(56, 189, 248, 0.55)'
+                : '1px solid rgba(148, 163, 184, 0.2)',
+              color: directOnly ? '#7dd3fc' : '#cbd5e1',
               fontWeight: 600,
-              cursor: 'pointer',
+              textAlign: 'center',
             }}
           >
-            {directOnly ? 'Direct KPLC ✓' : 'Direct KPLC Only'}
+            {directOnly ? '⚡ Direct KPLC: On' : '⚡ Direct KPLC Only'}
           </button>
-          <input
-            type="number"
-            placeholder="Max rent (KSh)"
-            value={maxRent}
-            onChange={(e) => setMaxRent(e.target.value)}
-            style={{
-              padding: '7px 13px',
-              borderRadius: '999px',
-              border: '1px solid rgba(148, 163, 184, 0.2)',
-              background: 'rgba(15, 23, 42, 0.85)',
-              color: '#fff',
-              fontSize: '12px',
-              width: '145px',
-              outline: 'none',
-            }}
-          />
+
+          {hasActiveFilters && (
+            <button
+              onClick={resetFilters}
+              style={{
+                ...filterControlStyle,
+                background: 'rgba(239, 68, 68, 0.14)',
+                border: '1px solid rgba(248, 113, 113, 0.35)',
+                color: '#fca5a5',
+                fontWeight: 700,
+              }}
+            >
+              Clear Filters
+            </button>
+          )}
         </section>
 
+        {/* Results Count */}
+        {!loading && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', padding: '0 4px', fontSize: '12.5px', color: '#94a3b8' }}>
+            <span>
+              Showing <strong style={{ color: '#f8fafc' }}>{filteredListings.length}</strong>{' '}
+              {filteredListings.length === 1 ? 'listing' : 'listings'}
+              {typeFilter !== 'All' ? ` · ${typeFilter}` : ''}
+              {maxRent ? ` · Under KSh ${Number(maxRent).toLocaleString()}` : ''}
+            </span>
+          </div>
+        )}
+
+        {/* Listing Form */}
         {showForm && (
           <form
             onSubmit={handleSubmitForm}
             style={{
-              background: 'rgba(15, 23, 42, 0.92)',
+              background: 'rgba(13, 19, 36, 0.88)',
               border: '1px solid rgba(148, 163, 184, 0.22)',
-              padding: '20px',
-              borderRadius: '20px',
+              padding: '22px',
+              borderRadius: '22px',
               marginBottom: '22px',
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
               gap: '12px',
-              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.35)',
+              backdropFilter: 'blur(18px)',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)',
             }}
           >
             <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
@@ -958,12 +1008,12 @@ export default function App() {
             <input placeholder="Longitude" value={form.lng} onChange={(e) => setForm({ ...form, lng: e.target.value })} style={inputStyle} />
             <input placeholder="Optional Google Maps URL" value={form.mapsUrl} onChange={(e) => setForm({ ...form, mapsUrl: e.target.value })} style={inputStyle} />
 
-            <label style={{ background: '#0b1220', border: '1px dashed #475569', padding: '11px 12px', borderRadius: '12px', fontSize: '12px', cursor: 'pointer', color: '#cbd5e1' }}>
+            <label style={{ background: 'rgba(9, 13, 24, 0.85)', border: '1px dashed #475569', padding: '11px 12px', borderRadius: '12px', fontSize: '12px', cursor: 'pointer', color: '#cbd5e1' }}>
               {editingListing?.photo_url ? 'Replace Room Photo (optional)' : 'Room Photo (JPG/PNG)'}
               <input type="file" accept="image/*" onChange={(e) => setForm({ ...form, photoFile: e.target.files?.[0] || null })} style={{ display: 'block', marginTop: '6px', fontSize: '11px' }} />
             </label>
 
-            <label style={{ background: '#0b1220', border: '1px dashed #475569', padding: '11px 12px', borderRadius: '12px', fontSize: '12px', cursor: 'pointer', color: '#cbd5e1' }}>
+            <label style={{ background: 'rgba(9, 13, 24, 0.85)', border: '1px dashed #475569', padding: '11px 12px', borderRadius: '12px', fontSize: '12px', cursor: 'pointer', color: '#cbd5e1' }}>
               {editingListing?.video_url ? 'Replace Walkthrough Video (optional)' : 'Walkthrough Video (MP4/MOV)'}
               <input type="file" accept="video/*" onChange={(e) => setForm({ ...form, videoFile: e.target.files?.[0] || null })} style={{ display: 'block', marginTop: '6px', fontSize: '11px' }} />
             </label>
@@ -978,7 +1028,7 @@ export default function App() {
                   Open KSh 500 Paystack M-Pesa prompt on publish
                 </label>
               )}
-              <button type="submit" disabled={saving} style={{ background: '#38bdf8', color: '#0f172a', border: 'none', padding: '10px 20px', borderRadius: '10px', fontWeight: 800, cursor: saving ? 'wait' : 'pointer', opacity: saving ? 0.7 : 1 }}>
+              <button type="submit" disabled={saving} style={{ background: 'linear-gradient(135deg, #38bdf8, #2dd4bf)', color: '#06121e', border: 'none', padding: '10px 20px', borderRadius: '10px', fontWeight: 800, cursor: saving ? 'wait' : 'pointer', opacity: saving ? 0.7 : 1 }}>
                 {saving ? 'Uploading & Saving...' : editingListing ? 'Save Changes' : 'Publish Vacancy'}
               </button>
               {gpsStatus && <span style={{ fontSize: '12px', color: '#34d399' }}>{gpsStatus}</span>}
@@ -987,30 +1037,49 @@ export default function App() {
           </form>
         )}
 
+        {/* Feed */}
         {loading ? (
-          <div style={{ padding: '48px 16px', textAlign: 'center', color: '#94a3b8' }}>
+          <div style={{ padding: '56px 16px', textAlign: 'center', color: '#94a3b8' }}>
             Loading listings from Supabase...
           </div>
         ) : filteredListings.length === 0 ? (
           <div
             style={{
-              background: 'rgba(15, 23, 42, 0.85)',
-              border: '1px solid rgba(148, 163, 184, 0.2)',
-              borderRadius: '18px',
-              padding: '36px 20px',
+              background: 'rgba(13, 19, 36, 0.78)',
+              border: '1px solid rgba(148, 163, 184, 0.18)',
+              borderRadius: '20px',
+              padding: '40px 20px',
               textAlign: 'center',
+              backdropFilter: 'blur(14px)',
             }}
           >
-            <h3 style={{ margin: '0 0 8px' }}>No matching houses right now</h3>
-            <p style={{ margin: 0, fontSize: '13px', color: '#94a3b8' }}>
-              Try clearing your filters or switching to Landlord Mode to list a new unit.
+            <h3 style={{ margin: '0 0 8px' }}>No matching houses found</h3>
+            <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#94a3b8' }}>
+              Try changing your filters or clearing the search bar.
             </p>
+            {hasActiveFilters && (
+              <button
+                onClick={resetFilters}
+                style={{
+                  background: '#38bdf8',
+                  color: '#06121e',
+                  border: 'none',
+                  padding: '9px 18px',
+                  borderRadius: '10px',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  fontSize: '13px',
+                }}
+              >
+                Reset Filters
+              </button>
+            )}
           </div>
         ) : (
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(305px, 1fr))',
               gap: '18px',
             }}
           >
@@ -1022,23 +1091,24 @@ export default function App() {
                   key={item.id}
                   onClick={() => openDetailModal(item)}
                   style={{
-                    background: 'rgba(15, 23, 42, 0.88)',
-                    border: '1px solid rgba(148, 163, 184, 0.18)',
-                    borderRadius: '20px',
+                    background: 'rgba(13, 19, 36, 0.78)',
+                    border: '1px solid rgba(148, 163, 184, 0.16)',
+                    borderRadius: '22px',
                     overflow: 'hidden',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
-                    boxShadow: '0 16px 36px rgba(0, 0, 0, 0.34)',
+                    backdropFilter: 'blur(16px)',
+                    boxShadow: '0 18px 42px rgba(0, 0, 0, 0.4)',
                   }}
                 >
                   <div
                     style={{
                       position: 'relative',
-                      height: '190px',
+                      height: '195px',
                       background: hasPhoto
-                        ? '#0b1220'
-                        : 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
+                        ? '#090d18'
+                        : 'linear-gradient(135deg, rgba(30, 58, 138, 0.45) 0%, #090d18 100%)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -1053,11 +1123,11 @@ export default function App() {
                       />
                     ) : (
                       <div style={{ textAlign: 'center', padding: '16px' }}>
-                        <div style={{ fontSize: '12px', fontWeight: 700, color: '#38bdf8', letterSpacing: '0.06em' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 800, color: '#7dd3fc', letterSpacing: '0.07em' }}>
                           {canViewGateAndContacts ? 'GATE MAP & DETAILS' : 'LOCKED GATE LOCATION'}
                         </div>
                         <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
-                          Tap to view details
+                          Tap to preview details
                         </div>
                       </div>
                     )}
@@ -1074,13 +1144,14 @@ export default function App() {
                     >
                       <span
                         style={{
-                          background: 'rgba(2, 6, 23, 0.8)',
+                          background: 'rgba(5, 8, 17, 0.78)',
                           color: item.units_left > 0 ? '#34d399' : '#f87171',
                           padding: '4px 10px',
                           borderRadius: '999px',
                           fontSize: '11px',
                           fontWeight: 700,
                           backdropFilter: 'blur(8px)',
+                          border: '1px solid rgba(148, 163, 184, 0.15)',
                         }}
                       >
                         {item.units_left > 0 ? `${item.units_left} left` : 'Full'}
@@ -1088,15 +1159,15 @@ export default function App() {
                       {item.landlord_paid && (
                         <span
                           style={{
-                            background: 'rgba(16, 185, 129, 0.92)',
-                            color: '#06281e',
+                            background: 'linear-gradient(135deg, #10b981, #34d399)',
+                            color: '#042f2e',
                             padding: '4px 10px',
                             borderRadius: '999px',
                             fontSize: '11px',
                             fontWeight: 800,
                           }}
                         >
-                          Featured
+                          ✦ Featured
                         </span>
                       )}
                     </div>
@@ -1106,20 +1177,20 @@ export default function App() {
                         position: 'absolute',
                         bottom: '12px',
                         right: '12px',
-                        background: 'rgba(2, 6, 23, 0.84)',
+                        background: 'rgba(5, 8, 17, 0.82)',
                         color: '#f8fafc',
                         padding: '4px 10px',
                         borderRadius: '8px',
                         fontSize: '11px',
                         fontWeight: 600,
-                        backdropFilter: 'blur(6px)',
+                        backdropFilter: 'blur(8px)',
                       }}
                     >
                       {hasVideo ? 'Photo + Video' : hasPhoto ? 'Room Photo' : 'Preview'}
                     </div>
                   </div>
 
-                  <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
+                  <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
                       <h2 style={{ margin: 0, fontSize: '17px', lineHeight: 1.25, fontWeight: 700 }}>{item.name}</h2>
                       <span style={{ color: '#34d399', fontWeight: 800, fontSize: '15px', whiteSpace: 'nowrap' }}>
@@ -1127,15 +1198,15 @@ export default function App() {
                       </span>
                     </div>
 
-                    <p style={{ margin: 0, fontSize: '12px', color: '#94a3b8' }}>
+                    <p style={{ margin: 0, fontSize: '12.5px', color: '#94a3b8' }}>
                       {item.area} · {item.availability}
                     </p>
 
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: 'auto', paddingTop: '6px', alignItems: 'center' }}>
-                      <span style={{ background: '#1e293b', color: '#7dd3fc', padding: '4px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 600 }}>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: 'auto', paddingTop: '8px', alignItems: 'center' }}>
+                      <span style={{ background: 'rgba(56, 189, 248, 0.12)', border: '1px solid rgba(56, 189, 248, 0.25)', color: '#7dd3fc', padding: '4px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 600 }}>
                         {item.type}
                       </span>
-                      <span style={{ background: '#1e293b', color: '#cbd5e1', padding: '4px 10px', borderRadius: '8px', fontSize: '11px' }}>
+                      <span style={{ background: 'rgba(30, 41, 59, 0.85)', color: '#cbd5e1', padding: '4px 10px', borderRadius: '8px', fontSize: '11px' }}>
                         {item.meter}
                       </span>
                       <span style={{ marginLeft: 'auto', color: '#38bdf8', fontSize: '12px', fontWeight: 700 }}>
@@ -1150,6 +1221,7 @@ export default function App() {
         )}
       </div>
 
+      {/* Detail Modal */}
       {detailListing && (
         <div
           onClick={() => setDetailListingId(null)}
@@ -1157,7 +1229,7 @@ export default function App() {
             position: 'fixed',
             inset: 0,
             background: 'rgba(2, 6, 23, 0.86)',
-            backdropFilter: 'blur(8px)',
+            backdropFilter: 'blur(10px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1169,14 +1241,14 @@ export default function App() {
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              background: '#0f172a',
-              border: '1px solid rgba(148, 163, 184, 0.25)',
-              borderRadius: '22px',
+              background: 'rgba(13, 19, 36, 0.96)',
+              border: '1px solid rgba(148, 163, 184, 0.22)',
+              borderRadius: '24px',
               width: '100%',
               maxWidth: '720px',
               maxHeight: '92vh',
               overflowY: 'auto',
-              boxShadow: '0 28px 70px rgba(0, 0, 0, 0.7)',
+              boxShadow: '0 32px 80px rgba(0, 0, 0, 0.75)',
             }}
           >
             <div
@@ -1190,8 +1262,8 @@ export default function App() {
                 gap: '10px',
                 flexWrap: 'wrap',
                 padding: '14px 18px',
-                background: 'rgba(15, 23, 42, 0.96)',
-                borderBottom: '1px solid #1e293b',
+                background: 'rgba(13, 19, 36, 0.96)',
+                borderBottom: '1px solid rgba(148, 163, 184, 0.14)',
               }}
             >
               <div>
@@ -1249,7 +1321,7 @@ export default function App() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', borderBottom: '1px solid #1e293b', background: '#0b1220' }}>
+            <div style={{ display: 'flex', borderBottom: '1px solid rgba(148, 163, 184, 0.14)', background: '#090d18' }}>
               {[
                 { key: 'photo', label: detailListing.photo_url ? 'Room Photo ✓' : 'Room Photo' },
                 { key: 'video', label: detailListing.video_url ? 'Walkthrough Video ✓' : 'Walkthrough Video' },
@@ -1268,7 +1340,7 @@ export default function App() {
                       cursor: 'pointer',
                       fontWeight: 700,
                       fontSize: '12px',
-                      background: active ? '#0f172a' : 'transparent',
+                      background: active ? 'rgba(13, 19, 36, 0.96)' : 'transparent',
                       color: active ? '#38bdf8' : '#94a3b8',
                     }}
                   >
@@ -1468,6 +1540,7 @@ export default function App() {
         </div>
       )}
 
+      {/* Paystack Modal */}
       {payModal && (
         <div
           onClick={() => setPayModal(null)}
@@ -1475,6 +1548,7 @@ export default function App() {
             position: 'fixed',
             inset: 0,
             background: 'rgba(2, 6, 23, 0.84)',
+            backdropFilter: 'blur(8px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1486,9 +1560,9 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleConfirmPayment}
             style={{
-              background: '#1e293b',
-              border: '1px solid #475569',
-              borderRadius: '16px',
+              background: 'rgba(13, 19, 36, 0.96)',
+              border: '1px solid rgba(148, 163, 184, 0.25)',
+              borderRadius: '18px',
               padding: '22px',
               maxWidth: '390px',
               width: '100%',
@@ -1529,6 +1603,7 @@ export default function App() {
         </div>
       )}
 
+      {/* Admin PIN Modal */}
       {pinModal && (
         <div
           onClick={() => setPinModal(null)}
@@ -1536,6 +1611,7 @@ export default function App() {
             position: 'fixed',
             inset: 0,
             background: 'rgba(2, 6, 23, 0.84)',
+            backdropFilter: 'blur(8px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1547,9 +1623,9 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleVerifyPin}
             style={{
-              background: '#1e293b',
-              border: '1px solid #475569',
-              borderRadius: '16px',
+              background: 'rgba(13, 19, 36, 0.96)',
+              border: '1px solid rgba(148, 163, 184, 0.25)',
+              borderRadius: '18px',
               padding: '22px',
               maxWidth: '340px',
               width: '100%',
