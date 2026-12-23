@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { supabase } from './supabaseClient';
 
 const PASS_STORAGE_KEY = 'rongai_cribs_tenant_pass_v1';
+const ADMIN_UNLOCK_KEY = 'rongai_cribs_admin_unlocked_v1';
 const DEFAULT_CENTER = { lat: -1.3964, lng: 36.7595 };
+
+const PAYSTACK_PUBLIC_KEY = import.meta.env.VITE_PAYSTACK_PUBLIC_KEY || '';
+const ADMIN_PIN = import.meta.env.VITE_ADMIN_PIN || '';
 
 const UNIT_TYPES = [
   'Single Room',
@@ -106,6 +110,14 @@ export default function App() {
     }
   });
 
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState(() => {
+    try {
+      return sessionStorage.getItem(ADMIN_UNLOCK_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
   const [detailListingId, setDetailListingId] = useState(null);
   const [mediaTab, setMediaTab] = useState('photo');
   const [showForm, setShowForm] = useState(false);
@@ -116,10 +128,15 @@ export default function App() {
   const [typeFilter, setTypeFilter] = useState('All');
   const [maxRent, setMaxRent] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const [payModal, setPayModal] = useState(null);
-  const [mpesaPhone, setMpesaPhone] = useState('07');
+  const [payerEmail, setPayerEmail] = useState('');
   const [payStatus, setPayStatus] = useState('');
+
+  const [pinModal, setPinModal] = useState(null);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
 
   const [form, setForm] = useState(EMPTY_FORM);
 
@@ -134,7 +151,19 @@ export default function App() {
     if (error) {
       setErrorMsg(`Could not load listings: ${error.message}`);
     } else {
-      setListings(data || []);
+      const rows = data || [];
+      setListings(rows);
+
+      // Deep-link: auto-open ?house=<id> if shared
+      const params = new URLSearchParams(window.location.search);
+      const sharedId = params.get('house');
+      if (sharedId) {
+        const match = rows.find((item) => String(item.id) === String(sharedId));
+        if (match) {
+          setDetailListingId(match.id);
+          setMediaTab(match.photo_url ? 'photo' : match.video_url ? 'video' : 'map');
+        }
+      }
     }
     setLoading(false);
   };
@@ -152,10 +181,12 @@ export default function App() {
   }, [hasTenantPass]);
 
   useEffect(() => {
-    if (!detailListingId && !payModal) return;
+    if (!detailListingId && !payModal && !pinModal) return;
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return;
-      if (payModal) {
+      if (pinModal) {
+        setPinModal(null);
+      } else if (payModal) {
         setPayModal(null);
       } else {
         setDetailListingId(null);
@@ -163,7 +194,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [detailListingId, payModal]);
+  }, [detailListingId, payModal, pinModal]);
 
   const filteredListings = listings.filter((item) => {
     if (typeFilter !== 'All' && item.type !== typeFilter) return false;
@@ -181,7 +212,48 @@ export default function App() {
 
   const openDetailModal = (item) => {
     setDetailListingId(item.id);
+    setCopiedLink(false);
     setMediaTab(item.photo_url ? 'photo' : item.video_url ? 'video' : 'map');
+  };
+
+  const handleCopyShareLink = async (item) => {
+    const shareUrl = `${window.location.origin}/?house=${encodeURIComponent(item.id)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      window.prompt('Copy this share link:', shareUrl);
+    }
+  };
+
+  const requireAdmin = (action) => {
+    if (!ADMIN_PIN || isAdminUnlocked) {
+      action();
+      return;
+    }
+    setPinInput('');
+    setPinError('');
+    setPinModal({ action });
+  };
+
+  const handleVerifyPin = (e) => {
+    e.preventDefault();
+    if (pinInput.trim() === String(ADMIN_PIN).trim()) {
+      setIsAdminUnlocked(true);
+      try {
+        sessionStorage.setItem(ADMIN_UNLOCK_KEY, 'true');
+      } catch {
+        // Ignore
+      }
+      const nextAction = pinModal?.action;
+      setPinModal(null);
+      setPinInput('');
+      setPinError('');
+      if (nextAction) nextAction();
+    } else {
+      setPinError('Incorrect Admin PIN. Try again.');
+    }
   };
 
   const openEditForm = (item) => {
@@ -355,36 +427,68 @@ export default function App() {
 
   const handleConfirmPayment = async (e) => {
     e.preventDefault();
-    const cleaned = mpesaPhone.replace(/\s/g, '');
-    if (cleaned.length < 9) {
-      setPayStatus('Enter a valid Kenyan mobile number.');
+    const email = payerEmail.trim();
+    if (!email || !email.includes('@')) {
+      setPayStatus('Enter a valid email address for your payment receipt.');
       return;
     }
-    setPayStatus('STK Push sent (demo)... confirming payment');
+    if (!PAYSTACK_PUBLIC_KEY) {
+      setPayStatus('Missing VITE_PAYSTACK_PUBLIC_KEY in environment variables.');
+      return;
+    }
+    if (!window.PaystackPop) {
+      setPayStatus('Paystack checkout script failed to load. Refresh and try again.');
+      return;
+    }
 
-    setTimeout(async () => {
-      if (payModal.kind === 'tenant') {
-        setHasTenantPass(true);
-      } else if (payModal.kind === 'landlord' && payModal.listingId) {
-        const { error } = await supabase
-          .from('listings')
-          .update({ landlord_paid: true })
-          .eq('id', payModal.listingId);
+    setPayStatus('Opening Paystack M-Pesa checkout...');
 
-        if (!error) {
-          setListings((prev) =>
-            prev.map((item) =>
-              item.id === payModal.listingId ? { ...item, landlord_paid: true } : item
-            )
-          );
+    const handler = window.PaystackPop.setup({
+      key: PAYSTACK_PUBLIC_KEY,
+      email,
+      amount: payModal.amount * 100,
+      currency: 'KES',
+      channels: ['mobile_money', 'card'],
+      ref: `RC_${payModal.kind.toUpperCase()}_${Date.now()}`,
+      metadata: {
+        custom_fields: [
+          {
+            display_name: 'Payment Purpose',
+            variable_name: 'purpose',
+            value: payModal.label,
+          },
+        ],
+      },
+      callback: async (response) => {
+        setPayStatus(`Payment verified (${response.reference}). Updating...`);
+        if (payModal.kind === 'tenant') {
+          setHasTenantPass(true);
+        } else if (payModal.kind === 'landlord' && payModal.listingId) {
+          const { error } = await supabase
+            .from('listings')
+            .update({ landlord_paid: true })
+            .eq('id', payModal.listingId);
+
+          if (!error) {
+            setListings((prev) =>
+              prev.map((item) =>
+                item.id === payModal.listingId ? { ...item, landlord_paid: true } : item
+              )
+            );
+          }
         }
-      }
-      setPayStatus('Payment confirmed (simulated).');
-      setTimeout(() => {
-        setPayModal(null);
-        setPayStatus('');
-      }, 700);
-    }, 900);
+        setPayStatus('Payment confirmed!');
+        setTimeout(() => {
+          setPayModal(null);
+          setPayStatus('');
+        }, 900);
+      },
+      onClose: () => {
+        setPayStatus('Checkout closed before payment was completed.');
+      },
+    });
+
+    handler.openIframe();
   };
 
   const detailCoordsLabel = detailListing
@@ -444,9 +548,24 @@ export default function App() {
               >
                 LIVE DB
               </span>
+              {isAdminUnlocked && (
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    color: '#fbbf24',
+                    background: 'rgba(251, 191, 36, 0.12)',
+                    border: '1px solid rgba(251, 191, 36, 0.3)',
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                  }}
+                >
+                  ADMIN
+                </span>
+              )}
             </div>
             <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#94a3b8' }}>
-              Tap any house to view room photos, walkthrough videos, gate map, and caretaker info.
+              Direct-to-landlord houses in Ongata Rongai. Tap any house for photos, video &amp; gate map.
             </p>
           </div>
 
@@ -659,7 +778,7 @@ export default function App() {
               {!editingListing && (
                 <label style={{ display: 'flex', gap: '6px', alignItems: 'center', fontSize: '12px', color: '#cbd5e1' }}>
                   <input type="checkbox" checked={form.payNow} onChange={(e) => setForm({ ...form, payNow: e.target.checked })} />
-                  Trigger KSh 500 Landlord M-Pesa prompt on publish
+                  Open KSh 500 Paystack M-Pesa prompt on publish
                 </label>
               )}
               <button type="submit" disabled={saving} style={{ background: '#38bdf8', color: '#0f172a', border: 'none', padding: '10px 18px', borderRadius: '10px', fontWeight: 700, cursor: saving ? 'wait' : 'pointer', opacity: saving ? 0.7 : 1 }}>
@@ -870,7 +989,8 @@ export default function App() {
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                gap: '12px',
+                gap: '10px',
+                flexWrap: 'wrap',
                 padding: '14px 16px',
                 background: 'rgba(15, 23, 42, 0.96)',
                 borderBottom: '1px solid #1e293b',
@@ -882,9 +1002,24 @@ export default function App() {
                   {detailListing.area} · KSh {Number(detailListing.rent).toLocaleString()}/mo
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                 <button
-                  onClick={() => openEditForm(detailListing)}
+                  onClick={() => handleCopyShareLink(detailListing)}
+                  style={{
+                    background: '#334155',
+                    color: '#f8fafc',
+                    border: 'none',
+                    borderRadius: '10px',
+                    padding: '8px 12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    fontSize: '12px',
+                  }}
+                >
+                  {copiedLink ? 'Link Copied ✓' : 'Share Link'}
+                </button>
+                <button
+                  onClick={() => requireAdmin(() => openEditForm(detailListing))}
                   style={{
                     background: '#0284c7',
                     color: '#fff',
@@ -893,10 +1028,10 @@ export default function App() {
                     padding: '8px 12px',
                     fontWeight: 700,
                     cursor: 'pointer',
-                    fontSize: '13px',
+                    fontSize: '12px',
                   }}
                 >
-                  Edit / Add Media
+                  {isAdminUnlocked || !ADMIN_PIN ? 'Edit / Add Media' : 'Admin Edit'}
                 </button>
                 <button
                   onClick={() => setDetailListingId(null)}
@@ -908,7 +1043,7 @@ export default function App() {
                     padding: '8px 12px',
                     fontWeight: 700,
                     cursor: 'pointer',
-                    fontSize: '13px',
+                    fontSize: '12px',
                   }}
                 >
                   ✕ Close
@@ -954,7 +1089,7 @@ export default function App() {
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 ) : (
-                  <span style={{ color: '#94a3b8', fontSize: '13px' }}>No room photo uploaded yet — tap Edit / Add Media above.</span>
+                  <span style={{ color: '#94a3b8', fontSize: '13px' }}>No room photo uploaded yet.</span>
                 )}
               </div>
             )}
@@ -965,7 +1100,7 @@ export default function App() {
                   <video src={detailListing.video_url} controls playsInline style={{ width: '100%', maxHeight: '100%', borderRadius: '10px' }} />
                 ) : (
                   <span style={{ color: '#94a3b8', fontSize: '13px', textAlign: 'center' }}>
-                    No walkthrough video uploaded yet — tap Edit / Add Media above.
+                    No walkthrough video uploaded yet.
                   </span>
                 )}
               </div>
@@ -1003,13 +1138,13 @@ export default function App() {
 
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '14px' }}>
                 <button
-                  onClick={() => handleAdjustUnits(detailListing.id, -1)}
+                  onClick={() => requireAdmin(() => handleAdjustUnits(detailListing.id, -1))}
                   style={{ background: '#1e293b', color: '#fff', border: '1px solid #475569', padding: '7px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '12px' }}
                 >
                   -1 Unit
                 </button>
                 <button
-                  onClick={() => handleAdjustUnits(detailListing.id, 1)}
+                  onClick={() => requireAdmin(() => handleAdjustUnits(detailListing.id, 1))}
                   style={{ background: '#1e293b', color: '#fff', border: '1px solid #475569', padding: '7px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '12px' }}
                 >
                   +1 Unit
@@ -1109,17 +1244,18 @@ export default function App() {
               width: '100%',
             }}
           >
-            <h3 style={{ margin: '0 0 6px', color: '#34d399' }}>M-Pesa STK Push (Demo)</h3>
+            <h3 style={{ margin: '0 0 6px', color: '#34d399' }}>Pay with M-Pesa (Paystack)</h3>
             <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#cbd5e1' }}>
               {payModal.label} — <strong>KSh {payModal.amount}</strong>
             </p>
             <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '6px' }}>
-              Safaricom Number
+              Your Email (for M-Pesa receipt)
             </label>
             <input
-              value={mpesaPhone}
-              onChange={(e) => setMpesaPhone(e.target.value)}
-              placeholder="07XXXXXXXX"
+              type="email"
+              value={payerEmail}
+              onChange={(e) => setPayerEmail(e.target.value)}
+              placeholder="you@example.com"
               required
               style={{ ...inputStyle, marginBottom: '12px' }}
             />
@@ -1136,7 +1272,67 @@ export default function App() {
                 type="submit"
                 style={{ background: '#10b981', color: '#fff', border: 'none', padding: '9px 16px', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}
               >
-                Simulate Payment
+                Proceed to M-Pesa
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {pinModal && (
+        <div
+          onClick={() => setPinModal(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 23, 0.84)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+            zIndex: 60,
+          }}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleVerifyPin}
+            style={{
+              background: '#1e293b',
+              border: '1px solid #475569',
+              borderRadius: '14px',
+              padding: '20px',
+              maxWidth: '340px',
+              width: '100%',
+            }}
+          >
+            <h3 style={{ margin: '0 0 6px', color: '#fbbf24' }}>Admin PIN Required</h3>
+            <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#cbd5e1' }}>
+              Enter your 4-digit PIN to edit listings or adjust unit counts.
+            </p>
+            <input
+              type="password"
+              inputMode="numeric"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              placeholder="••••"
+              autoFocus
+              required
+              style={{ ...inputStyle, marginBottom: '10px', textAlign: 'center', letterSpacing: '0.35em', fontSize: '18px' }}
+            />
+            {pinError && <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#f87171' }}>{pinError}</p>}
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => setPinModal(null)}
+                style={{ background: '#334155', color: '#fff', border: 'none', padding: '9px 14px', borderRadius: '8px', cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                style={{ background: '#38bdf8', color: '#0f172a', border: 'none', padding: '9px 16px', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}
+              >
+                Unlock
               </button>
             </div>
           </form>
