@@ -233,7 +233,8 @@ export default function App() {
   });
 
   const detailListing = listings.find((item) => item.id === detailListingId) || null;
-  const canViewGateAndContacts = hasTenantPass || isAdminUnlocked || userRole === 'landlord';
+  const canViewGateAndContacts = hasTenantPass || isAdminUnlocked;
+
 
   const openDetailModal = (item) => {
     setDetailListingId(item.id);
