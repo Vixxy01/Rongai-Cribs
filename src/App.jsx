@@ -60,17 +60,36 @@ const EMPTY_FORM = {
 };
 
 const AMBIENT_CSS = `
+  @keyframes rcAurora {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+  @keyframes rcGridDrift {
+    0% { transform: translate3d(0, 0, 0); }
+    100% { transform: translate3d(32px, 32px, 0); }
+  }
   @keyframes rcFloatA {
     0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-    50% { transform: translate3d(42px, 34px, 0) scale(1.08); }
+    50% { transform: translate3d(48px, 36px, 0) scale(1.1); }
   }
   @keyframes rcFloatB {
     0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-    50% { transform: translate3d(-48px, -28px, 0) scale(1.1); }
+    50% { transform: translate3d(-52px, -32px, 0) scale(1.12); }
   }
   @keyframes rcFloatC {
     0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-    50% { transform: translate3d(28px, -40px, 0) scale(1.05); }
+    50% { transform: translate3d(34px, -44px, 0) scale(1.08); }
+  }
+  .rc-aurora-bg {
+    background: linear-gradient(125deg, #050811, #0b2244, #06302c, #1d1444, #050811);
+    background-size: 320% 320%;
+    animation: rcAurora 18s ease infinite;
+  }
+  .rc-grid-layer {
+    background-image: radial-gradient(rgba(125, 211, 252, 0.18) 1px, transparent 1px);
+    background-size: 32px 32px;
+    animation: rcGridDrift 14s linear infinite alternate;
   }
   .rc-orb-a { animation: rcFloatA 16s ease-in-out infinite; }
   .rc-orb-b { animation: rcFloatB 20s ease-in-out infinite; }
@@ -83,8 +102,8 @@ const AMBIENT_CSS = `
   }
   .rc-card:hover {
     transform: translateY(6px);
-    border-color: rgba(56, 189, 248, 0.45) !important;
-    box-shadow: 0 24px 52px rgba(2, 6, 23, 0.72), 0 0 0 1px rgba(56, 189, 248, 0.16) !important;
+    border-color: rgba(56, 189, 248, 0.5) !important;
+    box-shadow: 0 24px 52px rgba(2, 6, 23, 0.75), 0 0 0 1px rgba(56, 189, 248, 0.2) !important;
   }
   .rc-card img {
     transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
@@ -113,16 +132,18 @@ function AmbientBackground() {
         zIndex: 0,
       }}
     >
+      <div className="rc-aurora-bg" style={{ position: 'absolute', inset: 0 }} />
+      <div className="rc-grid-layer" style={{ position: 'absolute', inset: '-40px', opacity: 0.7 }} />
       <div
         className="rc-orb-a"
         style={{
           position: 'absolute',
           top: '-120px',
           left: '-90px',
-          width: '420px',
-          height: '420px',
+          width: '460px',
+          height: '460px',
           borderRadius: '999px',
-          background: 'radial-gradient(circle, rgba(56, 189, 248, 0.22), transparent 70%)',
+          background: 'radial-gradient(circle, rgba(56, 189, 248, 0.34), transparent 70%)',
           filter: 'blur(28px)',
         }}
       />
@@ -130,12 +151,12 @@ function AmbientBackground() {
         className="rc-orb-b"
         style={{
           position: 'absolute',
-          top: '18%',
+          top: '16%',
           right: '-120px',
-          width: '460px',
-          height: '460px',
+          width: '500px',
+          height: '500px',
           borderRadius: '999px',
-          background: 'radial-gradient(circle, rgba(16, 185, 129, 0.18), transparent 70%)',
+          background: 'radial-gradient(circle, rgba(16, 185, 129, 0.3), transparent 70%)',
           filter: 'blur(34px)',
         }}
       />
@@ -144,11 +165,11 @@ function AmbientBackground() {
         style={{
           position: 'absolute',
           bottom: '-150px',
-          left: '28%',
-          width: '500px',
-          height: '500px',
+          left: '26%',
+          width: '540px',
+          height: '540px',
           borderRadius: '999px',
-          background: 'radial-gradient(circle, rgba(99, 102, 241, 0.2), transparent 70%)',
+          background: 'radial-gradient(circle, rgba(99, 102, 241, 0.32), transparent 70%)',
           filter: 'blur(38px)',
         }}
       />
@@ -692,7 +713,7 @@ export default function App() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: '24px 16px',
+          padding: '24px 20px',
         }}
       >
         <style>{AMBIENT_CSS}</style>
@@ -702,11 +723,11 @@ export default function App() {
             position: 'relative',
             zIndex: 1,
             width: '100%',
-            maxWidth: '800px',
+            maxWidth: '1280px',
             background: 'rgba(13, 19, 36, 0.72)',
             border: '1px solid rgba(148, 163, 184, 0.18)',
             borderRadius: '30px',
-            padding: '38px 26px',
+            padding: '44px 32px',
             backdropFilter: 'blur(22px)',
             boxShadow: '0 32px 90px rgba(0, 0, 0, 0.6)',
             textAlign: 'center',
@@ -735,7 +756,7 @@ export default function App() {
           <h1
             style={{
               margin: '0 0 12px',
-              fontSize: 'clamp(32px, 6vw, 50px)',
+              fontSize: 'clamp(32px, 6vw, 52px)',
               fontWeight: 800,
               letterSpacing: '-0.035em',
               lineHeight: 1.08,
@@ -755,7 +776,7 @@ export default function App() {
           <p
             style={{
               margin: '0 auto 30px',
-              maxWidth: '520px',
+              maxWidth: '560px',
               fontSize: '15px',
               color: '#94a3b8',
               lineHeight: 1.6,
@@ -767,8 +788,8 @@ export default function App() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-              gap: '16px',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+              gap: '18px',
               textAlign: 'left',
             }}
           >
@@ -776,10 +797,10 @@ export default function App() {
               className="rc-role-btn"
               onClick={() => chooseRole('tenant')}
               style={{
-                background: 'linear-gradient(155deg, rgba(56, 189, 248, 0.14), rgba(15, 23, 42, 0.85))',
-                border: '1px solid rgba(56, 189, 248, 0.35)',
+                background: 'linear-gradient(155deg, rgba(56, 189, 248, 0.16), rgba(15, 23, 42, 0.85))',
+                border: '1px solid rgba(56, 189, 248, 0.38)',
                 borderRadius: '22px',
-                padding: '24px 22px',
+                padding: '26px 24px',
                 color: '#f8fafc',
                 cursor: 'pointer',
                 display: 'flex',
@@ -801,10 +822,10 @@ export default function App() {
               className="rc-role-btn"
               onClick={() => chooseRole('landlord')}
               style={{
-                background: 'linear-gradient(155deg, rgba(16, 185, 129, 0.14), rgba(15, 23, 42, 0.85))',
-                border: '1px solid rgba(52, 211, 153, 0.35)',
+                background: 'linear-gradient(155deg, rgba(16, 185, 129, 0.16), rgba(15, 23, 42, 0.85))',
+                border: '1px solid rgba(52, 211, 153, 0.38)',
                 borderRadius: '22px',
-                padding: '24px 22px',
+                padding: '26px 24px',
                 color: '#f8fafc',
                 cursor: 'pointer',
                 display: 'flex',
@@ -828,10 +849,10 @@ export default function App() {
   }
 
   return (
-    <div style={{ ...pageBgStyle, padding: '18px 14px 64px' }}>
+    <div style={{ ...pageBgStyle, padding: '18px 24px 64px' }}>
       <style>{AMBIENT_CSS}</style>
       <AmbientBackground />
-      <div style={{ position: 'relative', zIndex: 1, maxWidth: '1100px', margin: '0 auto' }}>
+      <div style={{ position: 'relative', zIndex: 1, maxWidth: '1480px', margin: '0 auto' }}>
         {/* Header */}
         <header
           style={{
@@ -843,7 +864,7 @@ export default function App() {
             background: 'rgba(13, 19, 36, 0.72)',
             border: '1px solid rgba(148, 163, 184, 0.16)',
             borderRadius: '22px',
-            padding: '16px 20px',
+            padding: '16px 22px',
             marginBottom: '16px',
             backdropFilter: 'blur(18px)',
             boxShadow: '0 14px 40px rgba(0, 0, 0, 0.35)',
@@ -1001,7 +1022,7 @@ export default function App() {
             marginBottom: '20px',
             backdropFilter: 'blur(16px)',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
             gap: '10px',
             alignItems: 'center',
           }}
@@ -1088,7 +1109,7 @@ export default function App() {
               borderRadius: '22px',
               marginBottom: '22px',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
               gap: '12px',
               backdropFilter: 'blur(18px)',
               boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)',
@@ -1199,7 +1220,7 @@ export default function App() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(305px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
               gap: '18px',
             }}
           >
