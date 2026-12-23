@@ -459,30 +459,37 @@ export default function App() {
           },
         ],
       },
-      callback: async (response) => {
+            callback: (response) => {
         setPayStatus(`Payment verified (${response.reference}). Updating...`);
         if (payModal.kind === 'tenant') {
           setHasTenantPass(true);
+          setPayStatus('Payment confirmed!');
+          setTimeout(() => {
+            setPayModal(null);
+            setPayStatus('');
+          }, 900);
         } else if (payModal.kind === 'landlord' && payModal.listingId) {
-          const { error } = await supabase
+          supabase
             .from('listings')
             .update({ landlord_paid: true })
-            .eq('id', payModal.listingId);
-
-          if (!error) {
-            setListings((prev) =>
-              prev.map((item) =>
-                item.id === payModal.listingId ? { ...item, landlord_paid: true } : item
-              )
-            );
-          }
+            .eq('id', payModal.listingId)
+            .then(({ error }) => {
+              if (!error) {
+                setListings((prev) =>
+                  prev.map((item) =>
+                    item.id === payModal.listingId ? { ...item, landlord_paid: true } : item
+                  )
+                );
+              }
+              setPayStatus('Payment confirmed!');
+              setTimeout(() => {
+                setPayModal(null);
+                setPayStatus('');
+              }, 900);
+            });
         }
-        setPayStatus('Payment confirmed!');
-        setTimeout(() => {
-          setPayModal(null);
-          setPayStatus('');
-        }, 900);
       },
+
       onClose: () => {
         setPayStatus('Checkout closed before payment was completed.');
       },
