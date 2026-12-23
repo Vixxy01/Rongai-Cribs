@@ -14,6 +14,24 @@ const UNIT_TYPES = [
   '4 Bedroom+',
 ];
 
+const EMPTY_FORM = {
+  name: '',
+  area: '',
+  type: 'Bedsitter',
+  unitsLeft: '1',
+  availability: 'Ready Jan 1',
+  rent: '',
+  meter: 'Direct KPLC Token',
+  water: 'Borehole 24/7',
+  phone: '',
+  lat: String(DEFAULT_CENTER.lat),
+  lng: String(DEFAULT_CENTER.lng),
+  mapsUrl: '',
+  photoFile: null,
+  videoFile: null,
+  payNow: true,
+};
+
 function parseCoordsFromInput(rawLat, rawLng, mapsUrl) {
   const latNum = Number(rawLat);
   const lngNum = Number(rawLng);
@@ -33,6 +51,19 @@ function maskPhone(phone) {
   const digits = (phone || '').replace(/\D/g, '');
   if (digits.length < 6) return '07XX ••• XXX';
   return `${digits.slice(0, 4)} ••• ${digits.slice(-3)}`;
+}
+
+function buildWhatsAppUrl(phone, listing) {
+  let digits = (phone || '').replace(/\D/g, '');
+  if (digits.startsWith('0')) {
+    digits = `254${digits.slice(1)}`;
+  } else if (digits.length === 9 && digits.startsWith('7')) {
+    digits = `254${digits}`;
+  }
+  const text = encodeURIComponent(
+    `Hi, I saw ${listing.name} (${listing.type}, KSh ${Number(listing.rent).toLocaleString()}/mo) on Rongai Cribs. Is it still available for viewing?`
+  );
+  return `https://wa.me/${digits}?text=${text}`;
 }
 
 async function uploadMedia(file, folder) {
@@ -78,33 +109,19 @@ export default function App() {
   const [detailListingId, setDetailListingId] = useState(null);
   const [mediaTab, setMediaTab] = useState('photo');
   const [showForm, setShowForm] = useState(false);
+  const [editingListing, setEditingListing] = useState(null);
   const [gpsStatus, setGpsStatus] = useState('');
   const [coordError, setCoordError] = useState('');
   const [directOnly, setDirectOnly] = useState(false);
   const [typeFilter, setTypeFilter] = useState('All');
   const [maxRent, setMaxRent] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const [payModal, setPayModal] = useState(null);
   const [mpesaPhone, setMpesaPhone] = useState('07');
   const [payStatus, setPayStatus] = useState('');
 
-  const [form, setForm] = useState({
-    name: '',
-    area: '',
-    type: 'Bedsitter',
-    unitsLeft: '1',
-    availability: 'Ready Jan 1',
-    rent: '',
-    meter: 'Direct KPLC Token',
-    water: 'Borehole 24/7',
-    phone: '',
-    lat: String(DEFAULT_CENTER.lat),
-    lng: String(DEFAULT_CENTER.lng),
-    mapsUrl: '',
-    photoFile: null,
-    videoFile: null,
-    payNow: true,
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
 
   const fetchListings = async () => {
     setLoading(true);
@@ -152,6 +169,11 @@ export default function App() {
     if (typeFilter !== 'All' && item.type !== typeFilter) return false;
     if (directOnly && !(item.meter || '').includes('Direct')) return false;
     if (maxRent && item.rent > Number(maxRent)) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      const haystack = `${item.name || ''} ${item.area || ''} ${item.type || ''}`.toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
     return true;
   });
 
@@ -160,6 +182,40 @@ export default function App() {
   const openDetailModal = (item) => {
     setDetailListingId(item.id);
     setMediaTab(item.photo_url ? 'photo' : item.video_url ? 'video' : 'map');
+  };
+
+  const openEditForm = (item) => {
+    setEditingListing(item);
+    setForm({
+      name: item.name || '',
+      area: item.area || '',
+      type: item.type || 'Bedsitter',
+      unitsLeft: String(item.units_left ?? 1),
+      availability: item.availability || 'Ready Now',
+      rent: String(item.rent ?? ''),
+      meter: item.meter || 'Direct KPLC Token',
+      water: item.water || 'Borehole 24/7',
+      phone: item.phone || '',
+      lat: String(item.lat ?? DEFAULT_CENTER.lat),
+      lng: String(item.lng ?? DEFAULT_CENTER.lng),
+      mapsUrl: item.maps_url || '',
+      photoFile: null,
+      videoFile: null,
+      payNow: false,
+    });
+    setCoordError('');
+    setGpsStatus('');
+    setDetailListingId(null);
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const closeForm = () => {
+    setShowForm(false);
+    setEditingListing(null);
+    setForm(EMPTY_FORM);
+    setCoordError('');
+    setGpsStatus('');
   };
 
   const handleUseGps = () => {
@@ -186,7 +242,7 @@ export default function App() {
     );
   };
 
-  const handleAdd = async (e) => {
+  const handleSubmitForm = async (e) => {
     e.preventDefault();
     setCoordError('');
     setErrorMsg('');
@@ -200,8 +256,8 @@ export default function App() {
 
     setSaving(true);
     try {
-      let photoUrl = '';
-      let videoUrl = '';
+      let photoUrl = editingListing ? editingListing.photo_url || '' : '';
+      let videoUrl = editingListing ? editingListing.video_url || '' : '';
 
       if (form.photoFile) {
         photoUrl = await uploadMedia(form.photoFile, 'photos');
@@ -219,57 +275,56 @@ export default function App() {
         rent: Number(form.rent),
         meter: form.meter,
         water: form.water,
-        internet: 'Fiber Ready',
+        internet: editingListing?.internet || 'Fiber Ready',
         phone: form.phone.trim() || '07XX XXX XXX',
         lat: coords.lat,
         lng: coords.lng,
         maps_url: form.mapsUrl.trim(),
         photo_url: photoUrl,
         video_url: videoUrl,
-        landlord_paid: false,
       };
 
-      const { data, error } = await supabase
-        .from('listings')
-        .insert([payload])
-        .select()
-        .single();
+      if (editingListing) {
+        const { data, error } = await supabase
+          .from('listings')
+          .update(payload)
+          .eq('id', editingListing.id)
+          .select()
+          .single();
 
-      if (error) throw error;
+        if (error) throw error;
 
-      setListings((prev) => [data, ...prev]);
-      setDetailListingId(data.id);
-      setMediaTab(videoUrl ? 'video' : photoUrl ? 'photo' : 'map');
-      setShowForm(false);
-      setGpsStatus('');
+        setListings((prev) =>
+          prev.map((item) => (item.id === editingListing.id ? data : item))
+        );
+        setDetailListingId(data.id);
+        setMediaTab(form.videoFile ? 'video' : form.photoFile ? 'photo' : mediaTab);
+        closeForm();
+      } else {
+        const { data, error } = await supabase
+          .from('listings')
+          .insert([{ ...payload, landlord_paid: false }])
+          .select()
+          .single();
 
-      const shouldPay = form.payNow;
-      setForm({
-        name: '',
-        area: '',
-        type: 'Bedsitter',
-        unitsLeft: '1',
-        availability: 'Ready Jan 1',
-        rent: '',
-        meter: 'Direct KPLC Token',
-        water: 'Borehole 24/7',
-        phone: '',
-        lat: String(DEFAULT_CENTER.lat),
-        lng: String(DEFAULT_CENTER.lng),
-        mapsUrl: '',
-        photoFile: null,
-        videoFile: null,
-        payNow: true,
-      });
+        if (error) throw error;
 
-      if (shouldPay) {
-        setPayModal({
-          kind: 'landlord',
-          listingId: data.id,
-          amount: 500,
-          label: `Landlord Vacancy Listing — ${data.name}`,
-        });
-        setPayStatus('');
+        setListings((prev) => [data, ...prev]);
+        setDetailListingId(data.id);
+        setMediaTab(videoUrl ? 'video' : photoUrl ? 'photo' : 'map');
+
+        const shouldPay = form.payNow;
+        closeForm();
+
+        if (shouldPay) {
+          setPayModal({
+            kind: 'landlord',
+            listingId: data.id,
+            amount: 500,
+            label: `Landlord Vacancy Listing — ${data.name}`,
+          });
+          setPayStatus('');
+        }
       }
     } catch (err) {
       setErrorMsg(`Failed to save listing: ${err.message}`);
@@ -431,7 +486,7 @@ export default function App() {
               </button>
             )}
             <button
-              onClick={() => setShowForm(!showForm)}
+              onClick={() => (showForm ? closeForm() : setShowForm(true))}
               style={{
                 background: showForm ? '#334155' : '#10b981',
                 color: '#fff',
@@ -473,6 +528,24 @@ export default function App() {
             alignItems: 'center',
           }}
         >
+          <input
+            type="text"
+            placeholder="Search area or apartment..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            style={{
+              padding: '8px 14px',
+              borderRadius: '999px',
+              border: '1px solid #334155',
+              background: 'rgba(30, 41, 59, 0.9)',
+              color: '#fff',
+              fontSize: '13px',
+              minWidth: '210px',
+              flex: '1 1 210px',
+              maxWidth: '300px',
+              outline: 'none',
+            }}
+          />
           {['All', ...UNIT_TYPES].map((type) => {
             const active = typeFilter === type;
             return (
@@ -529,7 +602,7 @@ export default function App() {
 
         {showForm && (
           <form
-            onSubmit={handleAdd}
+            onSubmit={handleSubmitForm}
             style={{
               background: '#0f172a',
               border: '1px solid #334155',
@@ -541,6 +614,15 @@ export default function App() {
               gap: '12px',
             }}
           >
+            <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+              <h3 style={{ margin: 0, fontSize: '16px', color: '#38bdf8' }}>
+                {editingListing ? `Edit Listing: ${editingListing.name}` : 'Publish New Vacant House'}
+              </h3>
+              <button type="button" onClick={closeForm} style={{ background: 'transparent', color: '#94a3b8', border: 'none', cursor: 'pointer', fontSize: '13px', fontWeight: 600 }}>
+                Cancel
+              </button>
+            </div>
+
             <input placeholder="Apartment Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required style={inputStyle} />
             <input placeholder="Area / Landmark" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} style={inputStyle} />
             <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} style={inputStyle}>
@@ -561,12 +643,12 @@ export default function App() {
             <input placeholder="Optional Google Maps URL" value={form.mapsUrl} onChange={(e) => setForm({ ...form, mapsUrl: e.target.value })} style={inputStyle} />
 
             <label style={{ background: '#0b1220', border: '1px dashed #475569', padding: '11px 12px', borderRadius: '10px', fontSize: '12px', cursor: 'pointer', color: '#cbd5e1' }}>
-              Room Photo (JPG/PNG)
+              {editingListing?.photo_url ? 'Replace Room Photo (optional)' : 'Room Photo (JPG/PNG)'}
               <input type="file" accept="image/*" onChange={(e) => setForm({ ...form, photoFile: e.target.files?.[0] || null })} style={{ display: 'block', marginTop: '6px', fontSize: '11px' }} />
             </label>
 
             <label style={{ background: '#0b1220', border: '1px dashed #475569', padding: '11px 12px', borderRadius: '10px', fontSize: '12px', cursor: 'pointer', color: '#cbd5e1' }}>
-              Walkthrough Video (MP4/MOV)
+              {editingListing?.video_url ? 'Replace Walkthrough Video (optional)' : 'Walkthrough Video (MP4/MOV)'}
               <input type="file" accept="video/*" onChange={(e) => setForm({ ...form, videoFile: e.target.files?.[0] || null })} style={{ display: 'block', marginTop: '6px', fontSize: '11px' }} />
             </label>
 
@@ -574,12 +656,14 @@ export default function App() {
               <button type="button" onClick={handleUseGps} style={{ background: '#334155', color: '#fff', border: 'none', padding: '10px 14px', borderRadius: '10px', fontWeight: 600, cursor: 'pointer' }}>
                 Use Current GPS
               </button>
-              <label style={{ display: 'flex', gap: '6px', alignItems: 'center', fontSize: '12px', color: '#cbd5e1' }}>
-                <input type="checkbox" checked={form.payNow} onChange={(e) => setForm({ ...form, payNow: e.target.checked })} />
-                Trigger KSh 500 Landlord M-Pesa prompt on publish
-              </label>
+              {!editingListing && (
+                <label style={{ display: 'flex', gap: '6px', alignItems: 'center', fontSize: '12px', color: '#cbd5e1' }}>
+                  <input type="checkbox" checked={form.payNow} onChange={(e) => setForm({ ...form, payNow: e.target.checked })} />
+                  Trigger KSh 500 Landlord M-Pesa prompt on publish
+                </label>
+              )}
               <button type="submit" disabled={saving} style={{ background: '#38bdf8', color: '#0f172a', border: 'none', padding: '10px 18px', borderRadius: '10px', fontWeight: 700, cursor: saving ? 'wait' : 'pointer', opacity: saving ? 0.7 : 1 }}>
-                {saving ? 'Uploading & Saving...' : 'Publish Vacancy'}
+                {saving ? 'Uploading & Saving...' : editingListing ? 'Save Changes' : 'Publish Vacancy'}
               </button>
               {gpsStatus && <span style={{ fontSize: '12px', color: '#34d399' }}>{gpsStatus}</span>}
               {coordError && <span style={{ fontSize: '12px', color: '#f87171' }}>{coordError}</span>}
@@ -798,21 +882,38 @@ export default function App() {
                   {detailListing.area} · KSh {Number(detailListing.rent).toLocaleString()}/mo
                 </p>
               </div>
-              <button
-                onClick={() => setDetailListingId(null)}
-                style={{
-                  background: '#1e293b',
-                  color: '#f8fafc',
-                  border: '1px solid #475569',
-                  borderRadius: '10px',
-                  padding: '8px 12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  fontSize: '13px',
-                }}
-              >
-                ✕ Close
-              </button>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <button
+                  onClick={() => openEditForm(detailListing)}
+                  style={{
+                    background: '#0284c7',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '10px',
+                    padding: '8px 12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                  }}
+                >
+                  Edit / Add Media
+                </button>
+                <button
+                  onClick={() => setDetailListingId(null)}
+                  style={{
+                    background: '#1e293b',
+                    color: '#f8fafc',
+                    border: '1px solid #475569',
+                    borderRadius: '10px',
+                    padding: '8px 12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                  }}
+                >
+                  ✕ Close
+                </button>
+              </div>
             </div>
 
             <div style={{ display: 'flex', borderBottom: '1px solid #1e293b', background: '#0b1220' }}>
@@ -853,7 +954,7 @@ export default function App() {
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 ) : (
-                  <span style={{ color: '#94a3b8', fontSize: '13px' }}>No room photo uploaded for this listing.</span>
+                  <span style={{ color: '#94a3b8', fontSize: '13px' }}>No room photo uploaded yet — tap Edit / Add Media above.</span>
                 )}
               </div>
             )}
@@ -864,7 +965,7 @@ export default function App() {
                   <video src={detailListing.video_url} controls playsInline style={{ width: '100%', maxHeight: '100%', borderRadius: '10px' }} />
                 ) : (
                   <span style={{ color: '#94a3b8', fontSize: '13px', textAlign: 'center' }}>
-                    No walkthrough video uploaded for this listing.
+                    No walkthrough video uploaded yet — tap Edit / Add Media above.
                   </span>
                 )}
               </div>
@@ -949,12 +1050,22 @@ export default function App() {
                   Street View
                 </a>
                 {hasTenantPass ? (
-                  <a
-                    href={`tel:${(detailListing.phone || '').replace(/\s/g, '')}`}
-                    style={{ background: '#334155', color: '#fff', textDecoration: 'none', padding: '10px 14px', borderRadius: '10px', fontWeight: 700, fontSize: '13px' }}
-                  >
-                    Call: {detailListing.phone}
-                  </a>
+                  <>
+                    <a
+                      href={`tel:${(detailListing.phone || '').replace(/\s/g, '')}`}
+                      style={{ background: '#334155', color: '#fff', textDecoration: 'none', padding: '10px 14px', borderRadius: '10px', fontWeight: 700, fontSize: '13px' }}
+                    >
+                      Call: {detailListing.phone}
+                    </a>
+                    <a
+                      href={buildWhatsAppUrl(detailListing.phone, detailListing)}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ background: '#22c55e', color: '#052e16', textDecoration: 'none', padding: '10px 14px', borderRadius: '10px', fontWeight: 800, fontSize: '13px' }}
+                    >
+                      WhatsApp Caretaker
+                    </a>
+                  </>
                 ) : (
                   <button
                     onClick={() => {
