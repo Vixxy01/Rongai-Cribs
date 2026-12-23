@@ -19,6 +19,18 @@ const UNIT_TYPES = [
   '4 Bedroom+',
 ];
 
+const METER_OPTIONS = [
+  'Direct KPLC Token',
+  'Sub-meter (Check rate)',
+];
+
+const WATER_OPTIONS = [
+  'Borehole 24/7',
+  'County Water + Tank',
+  'Borehole + Rationed',
+  'Water Included in Rent',
+];
+
 const RENT_OPTIONS = [
   { label: 'Any Budget', value: '' },
   { label: 'Under KSh 6,000', value: '6000' },
@@ -46,6 +58,103 @@ const EMPTY_FORM = {
   videoFile: null,
   payNow: true,
 };
+
+const AMBIENT_CSS = `
+  @keyframes rcFloatA {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(42px, 34px, 0) scale(1.08); }
+  }
+  @keyframes rcFloatB {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(-48px, -28px, 0) scale(1.1); }
+  }
+  @keyframes rcFloatC {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(28px, -40px, 0) scale(1.05); }
+  }
+  .rc-orb-a { animation: rcFloatA 16s ease-in-out infinite; }
+  .rc-orb-b { animation: rcFloatB 20s ease-in-out infinite; }
+  .rc-orb-c { animation: rcFloatC 24s ease-in-out infinite; }
+
+  .rc-card {
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.24s ease;
+  }
+  .rc-card:hover {
+    transform: translateY(6px);
+    border-color: rgba(56, 189, 248, 0.45) !important;
+    box-shadow: 0 24px 52px rgba(2, 6, 23, 0.72), 0 0 0 1px rgba(56, 189, 248, 0.16) !important;
+  }
+  .rc-card img {
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .rc-card:hover img {
+    transform: scale(1.04);
+  }
+  .rc-role-btn {
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .rc-role-btn:hover {
+    transform: translateY(4px);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  }
+`;
+
+function AmbientBackground() {
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        overflow: 'hidden',
+        pointerEvents: 'none',
+        zIndex: 0,
+      }}
+    >
+      <div
+        className="rc-orb-a"
+        style={{
+          position: 'absolute',
+          top: '-120px',
+          left: '-90px',
+          width: '420px',
+          height: '420px',
+          borderRadius: '999px',
+          background: 'radial-gradient(circle, rgba(56, 189, 248, 0.22), transparent 70%)',
+          filter: 'blur(28px)',
+        }}
+      />
+      <div
+        className="rc-orb-b"
+        style={{
+          position: 'absolute',
+          top: '18%',
+          right: '-120px',
+          width: '460px',
+          height: '460px',
+          borderRadius: '999px',
+          background: 'radial-gradient(circle, rgba(16, 185, 129, 0.18), transparent 70%)',
+          filter: 'blur(34px)',
+        }}
+      />
+      <div
+        className="rc-orb-c"
+        style={{
+          position: 'absolute',
+          bottom: '-150px',
+          left: '28%',
+          width: '500px',
+          height: '500px',
+          borderRadius: '999px',
+          background: 'radial-gradient(circle, rgba(99, 102, 241, 0.2), transparent 70%)',
+          filter: 'blur(38px)',
+        }}
+      />
+    </div>
+  );
+}
 
 function parseCoordsFromInput(rawLat, rawLng, mapsUrl) {
   const latNum = Number(rawLat);
@@ -111,7 +220,7 @@ const filterControlStyle = {
   padding: '10px 14px',
   borderRadius: '12px',
   border: '1px solid rgba(148, 163, 184, 0.2)',
-  background: 'rgba(9, 13, 24, 0.8)',
+  background: 'rgba(9, 13, 24, 0.82)',
   color: '#f8fafc',
   fontSize: '13px',
   fontWeight: 500,
@@ -122,9 +231,9 @@ const filterControlStyle = {
 };
 
 const pageBgStyle = {
+  position: 'relative',
   fontFamily: 'Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
-  background:
-    'radial-gradient(ellipse 80% 50% at 15% -10%, rgba(56, 189, 248, 0.22), transparent 60%), radial-gradient(ellipse 70% 45% at 90% 5%, rgba(16, 185, 129, 0.16), transparent 60%), radial-gradient(ellipse 60% 50% at 50% 100%, rgba(99, 102, 241, 0.14), transparent 65%), #050811',
+  background: '#050811',
   color: '#f8fafc',
   minHeight: '100vh',
 };
@@ -165,7 +274,7 @@ export default function App() {
   const [editingListing, setEditingListing] = useState(null);
   const [gpsStatus, setGpsStatus] = useState('');
   const [coordError, setCoordError] = useState('');
-  const [directOnly, setDirectOnly] = useState(false);
+  const [meterFilter, setMeterFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
   const [maxRent, setMaxRent] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -195,10 +304,12 @@ export default function App() {
     setSearchQuery('');
     setTypeFilter('All');
     setMaxRent('');
-    setDirectOnly(false);
+    setMeterFilter('All');
   };
 
-  const hasActiveFilters = Boolean(searchQuery.trim() || typeFilter !== 'All' || maxRent || directOnly);
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || typeFilter !== 'All' || maxRent || meterFilter !== 'All'
+  );
 
   const fetchListings = async () => {
     setLoading(true);
@@ -254,7 +365,8 @@ export default function App() {
 
   const filteredListings = listings.filter((item) => {
     if (typeFilter !== 'All' && item.type !== typeFilter) return false;
-    if (directOnly && !(item.meter || '').includes('Direct')) return false;
+    if (meterFilter === 'Direct' && !(item.meter || '').includes('Direct')) return false;
+    if (meterFilter === 'Sub-meter' && !(item.meter || '').toLowerCase().includes('sub')) return false;
     if (maxRent && item.rent > Number(maxRent)) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
@@ -583,8 +695,12 @@ export default function App() {
           padding: '24px 16px',
         }}
       >
+        <style>{AMBIENT_CSS}</style>
+        <AmbientBackground />
         <div
           style={{
+            position: 'relative',
+            zIndex: 1,
             width: '100%',
             maxWidth: '800px',
             background: 'rgba(13, 19, 36, 0.72)',
@@ -657,6 +773,7 @@ export default function App() {
             }}
           >
             <button
+              className="rc-role-btn"
               onClick={() => chooseRole('tenant')}
               style={{
                 background: 'linear-gradient(155deg, rgba(56, 189, 248, 0.14), rgba(15, 23, 42, 0.85))',
@@ -681,6 +798,7 @@ export default function App() {
             </button>
 
             <button
+              className="rc-role-btn"
               onClick={() => chooseRole('landlord')}
               style={{
                 background: 'linear-gradient(155deg, rgba(16, 185, 129, 0.14), rgba(15, 23, 42, 0.85))',
@@ -697,7 +815,7 @@ export default function App() {
               <span style={{ fontSize: '26px' }}>🔑</span>
               <span style={{ fontSize: '19px', fontWeight: 800 }}>I’m a Landlord / Caretaker</span>
               <span style={{ fontSize: '13px', color: '#94a3b8', lineHeight: 1.5 }}>
-                Post your vacant unit with photos, video, and GPS gate pin. Feature it to active house-hunters for KSh 500.
+                Post your vacant unit with photos, video, water supply &amp; GPS gate pin. Feature it for KSh 500.
               </span>
               <span style={{ marginTop: '8px', fontSize: '13px', fontWeight: 700, color: '#34d399' }}>
                 List a Vacant House →
@@ -711,7 +829,9 @@ export default function App() {
 
   return (
     <div style={{ ...pageBgStyle, padding: '18px 14px 64px' }}>
-      <div style={{ maxWidth: '1100px', margin: '0 auto' }}>
+      <style>{AMBIENT_CSS}</style>
+      <AmbientBackground />
+      <div style={{ position: 'relative', zIndex: 1, maxWidth: '1100px', margin: '0 auto' }}>
         {/* Header */}
         <header
           style={{
@@ -776,7 +896,7 @@ export default function App() {
             </div>
             <p style={{ margin: '4px 0 0', fontSize: '12.5px', color: '#94a3b8' }}>
               {userRole === 'landlord'
-                ? 'List vacant units with photos, videos & gate pins.'
+                ? 'List vacant units with photos, videos, water supply & gate pins.'
                 : 'Preview free. Unlock gate locations & caretaker contacts for KSh 100.'}
             </p>
           </div>
@@ -891,7 +1011,7 @@ export default function App() {
             placeholder="🔍 Search estate or apartment..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ ...filterControlStyle, cursor: 'text', gridColumn: 'span 1' }}
+            style={{ ...filterControlStyle, cursor: 'text' }}
           />
 
           <select
@@ -917,23 +1037,16 @@ export default function App() {
             ))}
           </select>
 
-          <button
-            onClick={() => setDirectOnly(!directOnly)}
-            style={{
-              ...filterControlStyle,
-              background: directOnly
-                ? 'linear-gradient(135deg, rgba(14, 165, 233, 0.3), rgba(16, 185, 129, 0.25))'
-                : 'rgba(9, 13, 24, 0.8)',
-              border: directOnly
-                ? '1px solid rgba(56, 189, 248, 0.55)'
-                : '1px solid rgba(148, 163, 184, 0.2)',
-              color: directOnly ? '#7dd3fc' : '#cbd5e1',
-              fontWeight: 600,
-              textAlign: 'center',
-            }}
+          <select
+            value={meterFilter}
+            onChange={(e) => setMeterFilter(e.target.value)}
+            style={filterControlStyle}
+            aria-label="Filter by KPLC meter type"
           >
-            {directOnly ? '⚡ Direct KPLC: On' : '⚡ Direct KPLC Only'}
-          </button>
+            <option value="All">⚡ All Meters</option>
+            <option value="Direct">Direct KPLC Token</option>
+            <option value="Sub-meter">Sub-meter</option>
+          </select>
 
           {hasActiveFilters && (
             <button
@@ -958,6 +1071,7 @@ export default function App() {
               Showing <strong style={{ color: '#f8fafc' }}>{filteredListings.length}</strong>{' '}
               {filteredListings.length === 1 ? 'listing' : 'listings'}
               {typeFilter !== 'All' ? ` · ${typeFilter}` : ''}
+              {meterFilter !== 'All' ? ` · ${meterFilter}` : ''}
               {maxRent ? ` · Under KSh ${Number(maxRent).toLocaleString()}` : ''}
             </span>
           </div>
@@ -999,9 +1113,15 @@ export default function App() {
             <input type="number" min="0" placeholder="Units Left" value={form.unitsLeft} onChange={(e) => setForm({ ...form, unitsLeft: e.target.value })} required style={inputStyle} />
             <input placeholder="Availability (e.g. Ready Jan 1)" value={form.availability} onChange={(e) => setForm({ ...form, availability: e.target.value })} style={inputStyle} />
             <input type="number" placeholder="Monthly Rent (KSh)" value={form.rent} onChange={(e) => setForm({ ...form, rent: e.target.value })} required style={inputStyle} />
-            <select value={form.meter} onChange={(e) => setForm({ ...form, meter: e.target.value })} style={inputStyle}>
-              <option>Direct KPLC Token</option>
-              <option>Sub-meter (Check rate)</option>
+            <select value={form.meter} onChange={(e) => setForm({ ...form, meter: e.target.value })} style={inputStyle} aria-label="Meter type">
+              {METER_OPTIONS.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+            <select value={form.water} onChange={(e) => setForm({ ...form, water: e.target.value })} style={inputStyle} aria-label="Water availability">
+              {WATER_OPTIONS.map((w) => (
+                <option key={w} value={w}>{w}</option>
+              ))}
             </select>
             <input placeholder="Caretaker Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} style={inputStyle} />
             <input placeholder="Latitude" value={form.lat} onChange={(e) => setForm({ ...form, lat: e.target.value })} style={inputStyle} />
@@ -1089,6 +1209,7 @@ export default function App() {
               return (
                 <article
                   key={item.id}
+                  className="rc-card"
                   onClick={() => openDetailModal(item)}
                   style={{
                     background: 'rgba(13, 19, 36, 0.78)',
@@ -1112,6 +1233,7 @@ export default function App() {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
+                      overflow: 'hidden',
                     }}
                   >
                     {hasPhoto ? (
